@@ -16,3 +16,5 @@
 - Coût par compteur, appareil, pièce, groupe, type et catégorie
 - Panel d'analyse : graphiques, comparaison, consommation de fond, pic, projection, anomalies, chauffage corrigé de la météo
 - Widget avec mini graphique de la journée
+- Import de l'historique Jeedom d'une source
+- Comparateur de contrats sur la consommation réelle des 12 derniers mois

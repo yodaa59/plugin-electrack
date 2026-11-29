@@ -639,6 +639,7 @@ function electrackLoadContract() {
     recalc.innerHTML = result.recalc ? '<i class="fas fa-sync fa-spin"></i> {{Recalcul des coûts en cours depuis le}} ' + result.recalc.substr(0, 10) + ' {{(par petits lots, toutes les 5 minutes)}}' : ''
     electrackRenderTempoDays(result.tempo)
     electrackContractVisibility()
+    electrackLoadOffers()
   })
 }
 
@@ -698,11 +699,16 @@ function electrackPeriodRow(_period, _kind) {
   return html + '</div>'
 }
 
-function electrackAddTariffCard(_tariff, _prepend) {
-  let kind = document.getElementById('sel_electrackContractKind').value
-  let html = '<div class="panel panel-default electrackTariff"><div class="panel-body">'
-  html += '<div style="margin-bottom:6px;"><strong>{{En vigueur à partir du}}</strong> <input type="date" class="form-control input-sm electrackTariffDate" value="' + electrack.escape(_tariff.start_date || '') + '" style="width:160px;display:inline-block;">'
-  html += ' <i class="fas fa-trash cursor bt_electrackRemoveTariff pull-right" title="{{Supprimer cette version}}"></i></div>'
+function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
+  let kind = _kind || document.getElementById('sel_electrackContractKind').value
+  let html = '<div class="panel panel-default electrackTariff" data-kind="' + kind + '"><div class="panel-body">'
+  if (_offer) {
+    html += '<div style="margin-bottom:6px;"><strong>{{Nom de l\'offre}}</strong> <input class="form-control input-sm electrackOfferName" value="' + electrack.escape(_offer.name || '') + '" style="width:250px;display:inline-block;">'
+    html += '<input class="electrackOfferId" type="hidden" value="' + electrack.escape(_offer.id || '') + '"></div>'
+  } else {
+    html += '<div style="margin-bottom:6px;"><strong>{{En vigueur à partir du}}</strong> <input type="date" class="form-control input-sm electrackTariffDate" value="' + electrack.escape(_tariff.start_date || '') + '" style="width:160px;display:inline-block;">'
+    html += ' <i class="fas fa-trash cursor bt_electrackRemoveTariff pull-right" title="{{Supprimer cette version}}"></i></div>'
+  }
   html += '<div style="margin-bottom:6px;">{{Abonnement}} ' + electrackPriceInput('electrackTariffSubscription', _tariff.subscription, 'ex. 15,65') + ' €/{{mois}}'
   html += ' &nbsp; {{Revente du kWh injecté}} ' + electrackPriceInput('electrackTariffResale', _tariff.resale, '0') + ' €/kWh</div>'
   if (kind == 'tempo') {
@@ -730,15 +736,18 @@ function electrackAddTariffCard(_tariff, _prepend) {
       }
     }
   }
+  if (_offer) {
+    html += '<a class="btn btn-success btn-sm bt_electrackSaveOffer"><i class="fas fa-check"></i> {{Enregistrer l\'offre}}</a> <a class="btn btn-default btn-sm bt_electrackCancelOffer">{{Annuler}}</a>'
+  }
   html += '</div></div>'
-  let container = document.getElementById('div_electrackTariffs')
+  let container = _container || document.getElementById('div_electrackTariffs')
   container.insertAdjacentHTML(_prepend ? 'afterbegin' : 'beforeend', html)
 }
 
 function electrackReadTariff(_card) {
-  let kind = document.getElementById('sel_electrackContractKind').value
+  let kind = _card.getAttribute('data-kind')
   let tariff = {
-    start_date: _card.querySelector('.electrackTariffDate').value,
+    start_date: _card.querySelector('.electrackTariffDate') ? _card.querySelector('.electrackTariffDate').value : '',
     subscription: _card.querySelector('.electrackTariffSubscription').value,
     resale: _card.querySelector('.electrackTariffResale').value,
     periods: []
@@ -858,3 +867,89 @@ document.getElementById('table_electrackHealth').addEventListener('click', funct
     }
   })
 })
+
+/* ************************************************************************
+ * Comparateur de contrats
+ * ************************************************************************/
+
+electrack.offers = []
+
+function electrackLoadOffers() {
+  document.getElementById('div_electrackOfferForm').innerHTML = ''
+  electrack.ajax('getOffers', { eqLogic_id: electrack.eqLogicId() }, function(offers) {
+    electrack.offers = offers
+    let kinds = { base: '{{Base}}', hphc: '{{HP/HC}}', tempo: '{{Tempo}}', custom: '{{Personnalisée}}' }
+    let html = (offers.length == 0) ? '<p class="text-muted">{{Aucune offre saisie.}}</p>' : '<ul class="list-unstyled">'
+    offers.forEach(function(offer, index) {
+      html += '<li style="margin:3px 0;"><strong>' + electrack.escape(offer.name) + '</strong> <span class="label label-default">' + (kinds[offer.kind] || offer.kind) + '</span> '
+        + '<a class="btn btn-default btn-xs bt_electrackEditOffer" data-index="' + index + '"><i class="fas fa-pen"></i></a> '
+        + '<a class="btn btn-default btn-xs bt_electrackRemoveOffer" data-id="' + offer.id + '"><i class="fas fa-trash"></i></a></li>'
+    })
+    if (offers.length > 0) html += '</ul>'
+    document.getElementById('div_electrackOffers').innerHTML = html
+  })
+}
+
+document.getElementById('bt_electrackAddOffer').addEventListener('click', function() {
+  let kind = document.getElementById('sel_electrackOfferKind').value
+  let form = document.getElementById('div_electrackOfferForm')
+  form.innerHTML = ''
+  electrackAddTariffCard({ periods: (electrack.contractTemplates[kind] || {}).periods || [] }, false, kind, form, { name: '' })
+})
+
+document.getElementById('contracttab').addEventListener('click', function(event) {
+  let target
+  if (target = event.target.closest('.bt_electrackEditOffer')) {
+    let offer = electrack.offers[target.getAttribute('data-index')]
+    let form = document.getElementById('div_electrackOfferForm')
+    form.innerHTML = ''
+    electrackAddTariffCard(offer.tariff, false, offer.kind, form, offer)
+  } else if (target = event.target.closest('.bt_electrackRemoveOffer')) {
+    electrack.ajax('removeOffer', { eqLogic_id: electrack.eqLogicId(), id: target.getAttribute('data-id') }, electrackLoadOffers)
+  } else if (target = event.target.closest('.bt_electrackCancelOffer')) {
+    document.getElementById('div_electrackOfferForm').innerHTML = ''
+  } else if (target = event.target.closest('.bt_electrackSaveOffer')) {
+    let card = target.closest('.electrackTariff')
+    let offer = {
+      id: card.querySelector('.electrackOfferId').value,
+      name: card.querySelector('.electrackOfferName').value,
+      kind: card.getAttribute('data-kind'),
+      tariff: electrackReadTariff(card)
+    }
+    electrack.ajax('saveOffer', { eqLogic_id: electrack.eqLogicId(), offer: JSON.stringify(offer) }, function() {
+      jeedomUtils.showAlert({ message: '{{Offre enregistrée.}}', level: 'success' })
+      electrackLoadOffers()
+    })
+  } else if (target = event.target.closest('#bt_electrackCompare')) {
+    electrackCompare()
+  } else if ((target = event.target.closest('.bt_electrackAddPeriod')) && target.closest('#div_electrackOfferForm')) {
+    target.closest('.electrackTariff').querySelector('.electrackPeriods').insertAdjacentHTML('beforeend', electrackPeriodRow({ name: 'HC', windows: '', price: '' }, 'custom'))
+  } else if ((target = event.target.closest('.bt_electrackRemovePeriod')) && target.closest('#div_electrackOfferForm')) {
+    target.closest('.electrackPeriod').remove()
+  }
+})
+
+function electrackCompare() {
+  electrack.ajax('compare', { eqLogic_id: electrack.eqLogicId() }, function(result) {
+    let html = '<p>{{Consommation rejouée}} : <strong>' + result.energy.toLocaleString() + ' kWh</strong>, {{du}} ' + result.from + ' {{au}} ' + result.to + ' (' + result.days + ' {{jours}}).</p>'
+    if (!result.fullYear) {
+      html += '<div class="alert alert-warning">{{Les données couvrent moins d\'un an : les montants annuels sont extrapolés à partir de}} ' + result.days + ' {{jours, sans tenir compte des saisons. À prendre avec prudence.}}</div>'
+    }
+    html += '<table class="table table-bordered table-condensed" style="max-width:900px;"><thead><tr><th>{{Offre}}</th><th>{{Sur la période}}</th><th>{{Par an}}</th><th>{{Écart avec le contrat actuel}}</th></tr></thead><tbody>'
+    result.results.forEach(function(r, index) {
+      let note = ''
+      if (r.tempoUnknownShare !== null && r.tempoUnknownShare > 0) {
+        note = '<br><small class="text-warning">' + r.tempoUnknownShare + ' % {{de l\'énergie sur des jours sans couleur Tempo connue (comptés en bleu)}}</small>'
+      }
+      let diff = (r.difference === null) ? '' : '<span style="color:' + (r.difference < 0 ? 'var(--al-success-color)' : 'var(--al-danger-color)') + ';">' + (r.difference > 0 ? '+' : '') + electrackEuro(r.difference) + '</span>'
+      html += '<tr' + (index == 0 ? ' class="success"' : '') + '><td>' + (index == 0 ? '<i class="fas fa-trophy"></i> ' : '') + electrack.escape(r.name) + (r.current ? ' <span class="label label-info">{{actuel}}</span>' : '') + note + '</td>'
+        + '<td>' + electrackEuro(r.total) + '<br><small class="text-muted">{{dont abonnement}} ' + electrackEuro(r.subscription) + (r.resale > 0 ? ', {{revente}} ' + electrackEuro(r.resale) : '') + '</small></td>'
+        + '<td><strong>' + electrackEuro(r.yearly) + '</strong></td><td>' + diff + '</td></tr>'
+    })
+    html += '</tbody></table>'
+    if (result.results.length == 0) {
+      html = '<p class="text-muted">{{Saisissez au moins une offre ou un contrat.}}</p>'
+    }
+    document.getElementById('div_electrackCompare').innerHTML = html
+  })
+}

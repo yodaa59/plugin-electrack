@@ -125,36 +125,7 @@ class electrackContract {
 			if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || strtotime($date) === false) {
 				throw new Exception(__('Date d\'effet invalide (AAAA-MM-JJ) :', __FILE__) . ' ' . $date);
 			}
-			$tariff = array(
-				'start_date' => $date,
-				'subscription' => self::number($data['subscription'] ?? '', __('abonnement', __FILE__) . ' (' . $date . ')', false) ?? 0,
-				'resale' => self::number($data['resale'] ?? '', __('prix de revente', __FILE__) . ' (' . $date . ')', false) ?? 0,
-				'default_price' => null,
-				'periods' => array(),
-				'tempo' => array(),
-			);
-			if ($kind == 'tempo') {
-				foreach (self::COLORS as $color) {
-					foreach (array('HP', 'HC') as $slot) {
-						$tariff['tempo'][$color][$slot] = self::number($data['tempo'][$color][$slot] ?? '', 'Tempo ' . $color . ' ' . $slot . ' (' . $date . ')');
-					}
-				}
-				$windows = $data['periods'][0]['windows'] ?? '22:00-06:00';
-				self::parseWindows($windows);
-				$tariff['periods'] = array(array('name' => 'HC', 'windows' => $windows, 'days' => '', 'price' => null));
-			} else {
-				$tariff['default_price'] = self::number($data['default_price'] ?? '', __('prix du kWh', __FILE__) . ' (' . $date . ')');
-				foreach ($data['periods'] ?? array() as $period) {
-					self::parseWindows($period['windows'] ?? '');
-					self::parseDays($period['days'] ?? '');
-					$tariff['periods'][] = array(
-						'name' => mb_substr(trim((string) ($period['name'] ?? '')), 0, 32) ?: 'HC',
-						'windows' => trim((string) ($period['windows'] ?? '')),
-						'days' => trim((string) ($period['days'] ?? '')),
-						'price' => self::number($period['price'] ?? '', __('prix de la plage', __FILE__) . ' ' . ($period['name'] ?? '') . ' (' . $date . ')'),
-					);
-				}
-			}
+			$tariff = array('start_date' => $date) + self::validateTariff($kind, $data, $date);
 			if (isset($tariffs[$date])) {
 				throw new Exception(__('Deux versions ont la même date d\'effet :', __FILE__) . ' ' . $date);
 			}
@@ -209,6 +180,40 @@ class electrackContract {
 		return $recalcFrom;
 	}
 
+	/* Vérifie et normalise un tarif (une version de contrat ou une offre comparée). */
+	public static function validateTariff($_kind, $_data, $_label) {
+		$tariff = array(
+			'subscription' => self::number($_data['subscription'] ?? '', __('abonnement', __FILE__) . ' (' . $_label . ')', false) ?? 0,
+			'resale' => self::number($_data['resale'] ?? '', __('prix de revente', __FILE__) . ' (' . $_label . ')', false) ?? 0,
+			'default_price' => null,
+			'periods' => array(),
+			'tempo' => array(),
+		);
+		if ($_kind == 'tempo') {
+			foreach (self::COLORS as $color) {
+				foreach (array('HP', 'HC') as $slot) {
+					$tariff['tempo'][$color][$slot] = self::number($_data['tempo'][$color][$slot] ?? '', 'Tempo ' . $color . ' ' . $slot . ' (' . $_label . ')');
+				}
+			}
+			$windows = $_data['periods'][0]['windows'] ?? '22:00-06:00';
+			self::parseWindows($windows);
+			$tariff['periods'] = array(array('name' => 'HC', 'windows' => $windows, 'days' => '', 'price' => null));
+		} else {
+			$tariff['default_price'] = self::number($_data['default_price'] ?? '', __('prix du kWh', __FILE__) . ' (' . $_label . ')');
+			foreach ($_data['periods'] ?? array() as $period) {
+				self::parseWindows($period['windows'] ?? '');
+				self::parseDays($period['days'] ?? '');
+				$tariff['periods'][] = array(
+					'name' => mb_substr(trim((string) ($period['name'] ?? '')), 0, 32) ?: 'HC',
+					'windows' => trim((string) ($period['windows'] ?? '')),
+					'days' => trim((string) ($period['days'] ?? '')),
+					'price' => self::number($period['price'] ?? '', __('prix de la plage', __FILE__) . ' ' . ($period['name'] ?? '') . ' (' . $_label . ')'),
+				);
+			}
+		}
+		return $tariff;
+	}
+
 	private static function signature($_tariff) {
 		return json_encode(array(
 			(float) $_tariff['subscription'], (float) $_tariff['resale'],
@@ -259,13 +264,19 @@ class electrackContract {
 		return $current;
 	}
 
+	private static $_parsed = array();
+
 	private static function inPeriod($_period, $_ts) {
-		$days = self::parseDays($_period['days'] ?? '');
+		$key = ($_period['windows'] ?? '') . '|' . ($_period['days'] ?? '');
+		if (!isset(self::$_parsed[$key])) {
+			self::$_parsed[$key] = array(self::parseDays($_period['days'] ?? ''), self::parseWindows($_period['windows'] ?? ''));
+		}
+		list($days, $windows) = self::$_parsed[$key];
 		if (count($days) > 0 && !in_array((int) date('N', $_ts), $days)) {
 			return false;
 		}
 		$minute = (int) date('G', $_ts) * 60 + (int) date('i', $_ts);
-		foreach (self::parseWindows($_period['windows'] ?? '') as $w) {
+		foreach ($windows as $w) {
 			$in = ($w[0] < $w[1]) ? ($minute >= $w[0] && $minute < $w[1]) : ($minute >= $w[0] || $minute < $w[1]);
 			if ($in) {
 				return true;
@@ -299,6 +310,12 @@ class electrackContract {
 			return null;
 		}
 		$contract = self::contract($_eqLogic_id);
+		return self::priceFor($contract['kind'], $tariff, $_ts);
+	}
+
+	/* Prix d'un tarif à l'instant $_ts (voir priceAt). */
+	public static function priceFor($_kind, $_tariff, $_ts) {
+		$tariff = $_tariff;
 		$label = null;
 		$price = null;
 		foreach ($tariff['periods'] as $period) {
@@ -309,7 +326,7 @@ class electrackContract {
 			}
 		}
 		$result = array('resale' => (float) $tariff['resale'], 'provisional' => false);
-		if ($contract['kind'] == 'tempo') {
+		if ($_kind == 'tempo') {
 			$color = self::tempoColor(self::tempoDay($_ts));
 			if ($color === null) {
 				$color = 'BLEU';
@@ -321,7 +338,7 @@ class electrackContract {
 			return $result;
 		}
 		$result['price'] = (float) (($price === null) ? $tariff['default_price'] : $price);
-		$result['label'] = $label ?? (($contract['kind'] == 'base') ? 'Base' : 'HP');
+		$result['label'] = $label ?? (($_kind == 'base') ? 'Base' : 'HP');
 		return $result;
 	}
 

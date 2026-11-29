@@ -317,6 +317,24 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					<div id="div_electrackTariffs"></div>
 					<a class="btn btn-success" id="bt_electrackSaveContract"><i class="fas fa-check-circle"></i> {{Enregistrer le contrat}}</a>
 				</div>
+				<div class="electrackContractField" style="margin-top:15px;">
+					<legend><i class="fas fa-balance-scale"></i> {{Comparer avec d'autres offres}}
+						<sup><i class="fas fa-question-circle tooltips" title="{{Le plugin rejoue votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre, et indique la moins chère pour votre profil. Saisissez les offres à partir de leur grille tarifaire : le plugin ne tient pas de catalogue.}}"></i></sup>
+					</legend>
+					<div id="div_electrackOffers"></div>
+					<div style="margin:8px 0;">
+						<select class="form-control input-sm" id="sel_electrackOfferKind" style="width:220px;display:inline-block;">
+							<option value="base">{{Base}}</option>
+							<option value="hphc">{{Heures pleines / creuses}}</option>
+							<option value="tempo">{{Tempo}}</option>
+							<option value="custom">{{Personnalisée}}</option>
+						</select>
+						<a class="btn btn-default btn-sm" id="bt_electrackAddOffer"><i class="fas fa-plus-circle"></i> {{Ajouter une offre}}</a>
+						<a class="btn btn-primary btn-sm" id="bt_electrackCompare"><i class="fas fa-balance-scale"></i> {{Comparer}}</a>
+					</div>
+					<div id="div_electrackOfferForm"></div>
+					<div id="div_electrackCompare"></div>
+				</div>
 				<div class="electrackContractTempo" style="margin-top:15px;">
 					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo enregistrées}}</legend>
 					<div id="div_electrackTempoDays"></div>

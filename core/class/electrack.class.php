@@ -22,6 +22,7 @@ require_once __DIR__ . '/electrackLevel.class.php';
 require_once __DIR__ . '/electrackContract.class.php';
 require_once __DIR__ . '/electrackPanel.class.php';
 require_once __DIR__ . '/electrackHistory.class.php';
+require_once __DIR__ . '/electrackComparator.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -29,7 +30,7 @@ require_once __DIR__ . '/electrackHistory.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 6;
+	const DB_VERSION = 7;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -238,6 +239,18 @@ class electrack extends eqLogic {
 			}
 			config::save('dbVersion', 6, __CLASS__);
 		}
+		if ($version < 7) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_offer` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`eqLogic_id` INT NOT NULL,
+				`name` VARCHAR(127) NOT NULL,
+				`kind` VARCHAR(16) NOT NULL,
+				`tariff` TEXT NOT NULL,
+				PRIMARY KEY (`id`),
+				KEY `eqLogic_id` (`eqLogic_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			config::save('dbVersion', 7, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -246,7 +259,7 @@ class electrack extends eqLogic {
 		if (is_object($listener)) {
 			$listener->remove();
 		}
-		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group', 'electrack_contract', 'electrack_tariff', 'electrack_tempo', 'electrack_peak', 'electrack_weather') as $table) {
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group', 'electrack_contract', 'electrack_tariff', 'electrack_tempo', 'electrack_peak', 'electrack_weather', 'electrack_offer') as $table) {
 			DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
 		}
 		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
@@ -747,6 +760,7 @@ class electrack extends eqLogic {
 		DB::Prepare('DELETE FROM electrack_source WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		electrackContract::removeByEqLogicId($this->getId());
 		DB::Prepare('DELETE FROM electrack_weather WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		DB::Prepare('DELETE FROM electrack_offer WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 	}
 
 	public function postRemove() {

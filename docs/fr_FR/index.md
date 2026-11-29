@@ -81,6 +81,17 @@ ajoutée ou modifiée après coup déclenche le recalcul des coûts depuis sa da
 Le coût d'un appareil est son énergie au prix du moment (sans tenir compte de la part couverte par
 une production solaire). Le coût du compteur comprend l'abonnement, au prorata des jours.
 
+### Comparer avec d'autres offres
+
+En bas de l'onglet **Contrat**, saisissez les offres qui vous intéressent à partir de leur grille
+tarifaire (le plugin ne tient pas de catalogue), puis cliquez sur **Comparer**. Le plugin rejoue
+votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre et avec
+votre contrat actuel, revente comprise, et classe les offres de la moins chère à la plus chère.
+
+Tant que les données couvrent moins d'un an, les montants annuels sont extrapolés : le résultat
+l'indique. Pour Tempo, la part de la consommation tombée des jours dont la couleur n'est pas connue
+est signalée (ces jours sont comptés en bleu).
+
 ## Énergie
 
 L'onglet **Énergie** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
@@ -167,6 +178,12 @@ petit graphique de la consommation de la journée par demi-heure.
 L'onglet **Santé** d'un compteur indique, pour chaque source, la dernière valeur reçue par Jeedom,
 la dernière valeur enregistrée par le plugin et le nombre de valeurs écartées sur 24 heures.
 Une source qui n'envoie plus rien est signalée « muette ».
+
+**Historique Jeedom** : si la commande d'une source est historisée dans Jeedom, la colonne du même
+nom indique la période disponible avant le début du suivi. **Importer** l'ajoute aux statistiques,
+en tâche de fond (7 jours d'historique toutes les 5 minutes) : les graphiques et le comparateur sont
+alors exploitables tout de suite. Les valeurs parasites de l'historique (index tombé à 0 un instant,
+par exemple) sont écartées comme pendant la collecte.
 
 Les valeurs reçues sont regroupées en mémoire et enregistrées toutes les 5 minutes, pour limiter
 les écritures sur la carte SD ou la mémoire eMMC de la box.

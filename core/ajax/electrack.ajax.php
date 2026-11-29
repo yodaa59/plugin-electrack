@@ -35,7 +35,7 @@ try {
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
         throw new Exception(__('Compteur général introuvable', __FILE__));
     }
-    if (in_array(init('action'), array('saveSources', 'getSources', 'tree', 'getContract', 'saveContract')) && is_object($meter) && $meter->isLevel()) {
+    if (in_array(init('action'), array('saveSources', 'getSources', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare')) && is_object($meter) && $meter->isLevel()) {
         throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
     }
 
@@ -210,6 +210,28 @@ try {
         }
         electrackHistory::start($source);
         ajax::success();
+    }
+
+    if (init('action') == 'getOffers') {
+        ajax::success(electrackComparator::offers($eqLogic_id));
+    }
+
+    if (init('action') == 'saveOffer') {
+        $data = json_decode(init('offer'), true);
+        if (!is_array($data)) {
+            throw new Exception(__('Données invalides', __FILE__));
+        }
+        electrackComparator::saveOffer($eqLogic_id, $data);
+        ajax::success();
+    }
+
+    if (init('action') == 'removeOffer') {
+        electrackComparator::removeOffer($eqLogic_id, init('id'));
+        ajax::success();
+    }
+
+    if (init('action') == 'compare') {
+        ajax::success(electrackComparator::compare($eqLogic_id));
     }
 
     if (init('action') == 'health') {
