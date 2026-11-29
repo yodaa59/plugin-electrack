@@ -35,12 +35,20 @@ try {
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
         throw new Exception(__('Compteur général introuvable', __FILE__));
     }
+    if (in_array(init('action'), array('saveSources', 'getSources', 'tree')) && is_object($meter) && $meter->isLevel()) {
+        throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
+    }
 
     if (init('action') == 'getSources') {
         $return = array();
         foreach (electrackSource::byEqLogicId($eqLogic_id) as $source) {
             $item = utils::o2a($source);
             $item['displayName'] = $source->getDisplayName();
+            $item['groups'] = implode(', ', $source->getGroupNames());
+            $eqLogic = $source->getSourceEqLogic();
+            $object = is_object($eqLogic) ? $eqLogic->getObject() : null;
+            $item['autoObject'] = is_object($object) ? $object->getName() : '';
+            $item['jeedomCategories'] = $source->getJeedomCategories();
             foreach (array('E' => 'energy', 'P' => 'power') as $kind => $prefix) {
                 $cmd = $source->getCmd($kind);
                 $item[$prefix . '_cmd'] = is_object($cmd) ? '#' . $cmd->getHumanName() . '#' : '';
@@ -48,7 +56,7 @@ try {
             }
             $return[] = $item;
         }
-        ajax::success(array('sources' => $return, 'roles' => electrackSource::ROLES));
+        ajax::success(array('sources' => $return, 'roles' => electrackSource::ROLES, 'taxonomy' => electrackLevel::taxonomy()));
     }
 
     if (init('action') == 'saveSources') {
@@ -64,7 +72,7 @@ try {
                 throw new Exception(__('Source introuvable', __FILE__));
             }
             $source->setEqLogic_id($eqLogic_id);
-            foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power') as $field) {
+            foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
                 if (isset($data[$field])) {
                     $source->{'set' . ucfirst($field)}(trim((string) $data[$field]));
                 }
@@ -81,6 +89,9 @@ try {
                 }
             }
             $source->save();
+            if (isset($data['groups'])) {
+                $source->setGroupNames(explode(',', (string) $data['groups']));
+            }
         }
         DB::commit();
         } catch (Throwable $e) {
@@ -114,6 +125,28 @@ try {
         );
         $period = $periods[init('period', 'today')] ?? $periods['today'];
         ajax::success(electrackEnergy::tree($meter, date('Y-m-d', strtotime($period[0])), date('Y-m-d', strtotime($period[1]))));
+    }
+
+    if (init('action') == 'breakdown') {
+        $periods = array(
+            'today' => array('today', 'tomorrow'),
+            'yesterday' => array('yesterday', 'today'),
+            '7d' => array('-6 days midnight', 'tomorrow'),
+            'month' => array('first day of this month midnight', 'tomorrow'),
+            'lastmonth' => array('first day of last month midnight', 'first day of this month midnight'),
+            'year' => array('first day of january this year midnight', 'tomorrow'),
+        );
+        $period = $periods[init('period', 'today')] ?? $periods['today'];
+        ajax::success(electrackLevel::breakdown(init('level', 'object'), date('Y-m-d', strtotime($period[0])), date('Y-m-d', strtotime($period[1]))));
+    }
+
+    if (init('action') == 'createLevelEqLogic') {
+        $eqLogic = electrackLevel::createLevelEqLogic(init('level'), init('key'));
+        ajax::success(array('id' => $eqLogic->getId()));
+    }
+
+    if (init('action') == 'addType') {
+        ajax::success(array('id' => electrackLevel::addType(init('name'), init('parent_id', null)), 'taxonomy' => electrackLevel::taxonomy()));
     }
 
     if (init('action') == 'health') {

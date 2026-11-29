@@ -74,6 +74,34 @@ La colonne **Données** indique la part du temps réellement mesurée. Pour un a
 la dernière puissance reçue est prolongée au plus 20 minutes (réglable) : au-delà, le temps sans
 mesure est compté comme un trou plutôt que d'inventer une consommation.
 
+## Classement
+
+Chaque source peut être rangée de quatre façons, dans la colonne **Classement** de l'onglet Sources :
+
+- **Pièce** : reprise automatiquement de l'objet Jeedom de l'appareil. Les totaux remontent aux pièces
+  parentes (Bureau → Sous-sol → Maison).
+- **Catégorie** : reprise de la catégorie Jeedom de l'appareil. À choisir seulement s'il en a
+  plusieurs ou aucune (le champ est alors signalé).
+- **Type d'appareil** : à choisir dans une liste (électroménager, chauffage, informatique…), que vous
+  pouvez compléter avec **+ Nouveau type…**.
+- **Groupes** : regroupements libres (Serveurs, Noël…), séparés par des virgules. Un appareil peut
+  être dans plusieurs groupes.
+
+La partie **Répartition** de la page d'accueil du plugin affiche les totaux par pièce, type,
+catégorie ou groupe. Rien n'est compté deux fois : une prise branchée sur un circuit déjà mesuré est
+retirée du circuit. Seuls les groupes, qui peuvent se recouper, peuvent dépasser le total (c'est
+alors indiqué).
+
+## Dashboard
+
+Chaque compteur dispose de commandes utilisables sur le dashboard et dans les scénarios :
+puissance actuelle, énergie du jour, du mois et de l'année, non mesuré du jour.
+
+Depuis la Répartition, **Créer l'équipement** ajoute un équipement pour une pièce, un groupe, un type
+ou une catégorie, avec sa puissance actuelle et son énergie du jour, du mois et de l'année. Il
+apparaît dans **Suivis pour le dashboard**. La puissance est mise à jour chaque minute, les énergies
+toutes les 5 minutes.
+
 ## Santé
 
 L'onglet **Santé** d'un compteur indique, pour chaque source, la dernière valeur reçue par Jeedom,

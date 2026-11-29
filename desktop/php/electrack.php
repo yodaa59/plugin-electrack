@@ -38,22 +38,71 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			echo '<a class="btn roundedRight hidden" id="bt_pluginDisplayAsTable" data-coreSupport="1" data-state="0"><i class="fas fa-grip-lines"></i></a>';
 			echo '</div>';
 			echo '</div>';
-			// Liste des équipements du plugin
-			echo '<div class="eqLogicThumbnailContainer">';
-			foreach ($eqLogics as $eqLogic) {
-				$opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
-				echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
-				echo '<img src="' . $eqLogic->getImage() . '"/>';
-				echo '<br>';
-				echo '<span class="name">' . $eqLogic->getHumanName(true, true) . '</span>';
-				echo '<span class="hiddenAsCard displayTableRight hidden">';
-				echo ($eqLogic->getIsVisible() == 1) ? '<i class="fas fa-eye" title="{{Equipement visible}}"></i>' : '<i class="fas fa-eye-slash" title="{{Equipement non visible}}"></i>';
-				echo '</span>';
+			// Liste des équipements du plugin : compteurs, puis suivis créés pour le dashboard
+			$levelNames = array('object' => '{{Pièce}}', 'group' => '{{Groupe}}', 'type' => '{{Type d\'appareil}}', 'category' => '{{Catégorie}}');
+			foreach (array(false, true) as $levels) {
+				$list = array_filter($eqLogics, function ($eqLogic) use ($levels) {
+					return $eqLogic->isLevel() == $levels;
+				});
+				if (count($list) == 0) {
+					continue;
+				}
+				if ($levels) {
+					echo '<legend><i class="fas fa-th-large"></i> {{Suivis pour le dashboard}}</legend>';
+				}
+				echo '<div class="eqLogicThumbnailContainer">';
+				foreach ($list as $eqLogic) {
+					$opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
+					echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
+					echo '<img src="' . $eqLogic->getImage() . '"/>';
+					echo '<br>';
+					echo '<span class="name">' . $eqLogic->getHumanName(true, true);
+					if ($levels) {
+						echo '<br><small class="text-muted">' . ($levelNames[$eqLogic->getConfiguration('level')] ?? '') . '</small>';
+					}
+					echo '</span>';
+					echo '<span class="hiddenAsCard displayTableRight hidden">';
+					echo ($eqLogic->getIsVisible() == 1) ? '<i class="fas fa-eye" title="{{Equipement visible}}"></i>' : '<i class="fas fa-eye-slash" title="{{Equipement non visible}}"></i>';
+					echo '</span>';
+					echo '</div>';
+				}
 				echo '</div>';
 			}
-			echo '</div>';
 		}
 		?>
+		<!-- Répartition par niveau -->
+		<legend><i class="fas fa-chart-pie"></i> {{Répartition}}</legend>
+		<div style="margin-bottom:10px;">
+			<select class="form-control input-sm" id="sel_electrackLevel" style="width:200px;display:inline-block;">
+				<option value="object">{{Par pièce}}</option>
+				<option value="type">{{Par type d'appareil}}</option>
+				<option value="category">{{Par catégorie}}</option>
+				<option value="group">{{Par groupe}}</option>
+			</select>
+			<select class="form-control input-sm" id="sel_electrackLevelPeriod" style="width:200px;display:inline-block;">
+				<option value="today">{{Aujourd'hui}}</option>
+				<option value="yesterday">{{Hier}}</option>
+				<option value="7d">{{7 derniers jours}}</option>
+				<option value="month">{{Ce mois-ci}}</option>
+				<option value="lastmonth">{{Le mois dernier}}</option>
+				<option value="year">{{Cette année}}</option>
+			</select>
+			<a class="btn btn-default btn-sm" id="bt_electrackLevelRefresh"><i class="fas fa-sync"></i> {{Afficher}}</a>
+		</div>
+		<div id="div_electrackLevelInfo"></div>
+		<div class="table-responsive">
+			<table id="table_electrackLevel" class="table table-bordered table-condensed" style="max-width:900px;">
+				<thead>
+					<tr>
+						<th>{{Nom}}</th>
+						<th style="width:140px;">{{Énergie}}</th>
+						<th style="width:90px;">{{Part}}</th>
+						<th style="width:220px;">{{Dashboard}} <sup><i class="fas fa-question-circle tooltips" title="{{Crée un équipement Jeedom avec la puissance et l'énergie du jour, du mois et de l'année, utilisable sur le dashboard et dans les scénarios.}}"></i></sup></th>
+					</tr>
+				</thead>
+				<tbody></tbody>
+			</table>
+		</div>
 	</div> <!-- /.eqLogicThumbnailDisplay -->
 
 	<!-- Page de présentation de l'équipement -->
@@ -148,6 +197,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 
 			<!-- Onglet des sources de mesure -->
 			<div role="tabpanel" class="tab-pane" id="sourcestab">
+				<div class="alert alert-info electrackIsLevel" style="display:none;margin-top:10px;">{{Cet équipement suit une pièce, un groupe, un type ou une catégorie. Ses valeurs sont calculées à partir des sources des compteurs : il n'a pas de source propre. Voir la page d'accueil du plugin, partie Répartition.}}</div>
 				<div class="alert alert-info electrackNeedSave" style="display:none;margin-top:10px;">{{Sauvegardez d'abord le compteur pour pouvoir lui ajouter des sources.}}</div>
 				<div class="electrackSources">
 					<div style="margin:10px 0;">
@@ -197,6 +247,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									<th style="min-width:220px;">{{Puissance}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande en W ou kW. Facultative si un index est renseigné.}}"></i></sup></th>
 									<th style="min-width:220px;">{{Index}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande d'énergie cumulée en Wh ou kWh (ex. index du Linky). Plus fiable que la puissance : rien n'est perdu après une coupure.}}"></i></sup></th>
 									<th style="min-width:140px;">{{Branché sur}} <sup><i class="fas fa-question-circle tooltips" title="{{À renseigner seulement si cet appareil est déjà mesuré par une autre source (ex. une prise sur un circuit mesuré par une pince). Sinon, il est rangé sous le compteur général.}}"></i></sup></th>
+									<th style="min-width:260px;">{{Classement}} <sup><i class="fas fa-question-circle tooltips" title="{{Pièce et catégorie sont reprises de Jeedom : ne les changez que si elles sont fausses. Le type et les groupes servent aux totaux de la page d'accueil.}}"></i></sup></th>
 									<th style="min-width:150px;">{{Options}}</th>
 									<th style="width:40px;"></th>
 								</tr>

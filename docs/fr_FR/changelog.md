@@ -9,3 +9,5 @@
 - Onglet Santé : dernières valeurs, sources muettes, état de l'enregistrement
 - Énergie par demi-heure, par jour et par mois, à partir des index ou des puissances
 - Onglet Énergie : bilan du compteur, consommation par appareil et non mesuré
+- Classement par pièce, catégorie, type d'appareil et groupe, sans double comptage
+- Commandes pour le dashboard et équipements par pièce, groupe, type ou catégorie

@@ -53,6 +53,9 @@ class electrackSource {
 	protected $max_gap;
 	protected $max_power;
 	protected $isEnable = 1;
+	protected $type_id;
+	protected $category;
+	protected $object_id;
 	protected $_changed = false;
 
 	/*     * ***********************Méthodes statiques*************************** */
@@ -154,7 +157,7 @@ class electrackSource {
 		if ($this->getEnergy_cmd_id() == '' && $this->getPower_cmd_id() == '') {
 			throw new Exception(__('Une source doit avoir une commande d\'index ou de puissance', __FILE__));
 		}
-		foreach (array('energy_cmd_id', 'power_cmd_id', 'parent_id', 'max_gap', 'max_power') as $field) {
+		foreach (array('energy_cmd_id', 'power_cmd_id', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
 			if ($this->$field === '') {
 				$this->$field = null;
 			}
@@ -167,6 +170,15 @@ class electrackSource {
 			if (!is_object($cmd) || $cmd->getType() != 'info' || $cmd->getSubType() != 'numeric') {
 				throw new Exception(__('Commande invalide (info numérique attendue) :', __FILE__) . ' ' . $cmd_id);
 			}
+		}
+		if ($this->getCategory() !== null && !isset(jeedom::getConfiguration('eqLogic:category')[$this->getCategory()])) {
+			throw new Exception(__('Catégorie inconnue :', __FILE__) . ' ' . $this->getCategory());
+		}
+		if ($this->getObject_id() !== null && !is_object(jeeObject::byId($this->getObject_id()))) {
+			throw new Exception(__('Emplacement introuvable', __FILE__));
+		}
+		if ($this->getType_id() !== null && !is_array(DB::Prepare('SELECT id FROM electrack_type WHERE id=:id', array('id' => $this->getType_id()), DB::FETCH_TYPE_ROW))) {
+			throw new Exception(__('Type d\'appareil introuvable', __FILE__));
 		}
 		if ($this->getParent_id() !== null) {
 			if ($this->getParent_id() == $this->getId()) {
@@ -196,6 +208,7 @@ class electrackSource {
 		DB::Prepare('UPDATE electrack_source SET parent_id=NULL WHERE parent_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		electrackEnergy::removeSource($this->getId());
+		DB::Prepare('DELETE FROM electrack_source_group WHERE source_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		DB::remove($this);
 		electrack::updateListener();
 	}
@@ -203,6 +216,68 @@ class electrackSource {
 	public function getCmd($_kind) {
 		$cmd_id = ($_kind == 'E') ? $this->getEnergy_cmd_id() : $this->getPower_cmd_id();
 		return ($cmd_id === null) ? null : cmd::byId($cmd_id);
+	}
+
+	/* Équipement Jeedom qui porte la commande (puissance de préférence). */
+	public function getSourceEqLogic() {
+		foreach (array('P', 'E') as $kind) {
+			$cmd = $this->getCmd($kind);
+			if (is_object($cmd)) {
+				return $cmd->getEqLogic();
+			}
+		}
+		return null;
+	}
+
+	/* Emplacement : objet choisi, sinon objet Jeedom de l'équipement. */
+	public function getEffectiveObject_id() {
+		if ($this->getObject_id() !== null) {
+			return $this->getObject_id();
+		}
+		$eqLogic = $this->getSourceEqLogic();
+		return is_object($eqLogic) ? $eqLogic->getObject_id() : null;
+	}
+
+	/* Catégories Jeedom cochées sur l'équipement de la commande. */
+	public function getJeedomCategories() {
+		$eqLogic = $this->getSourceEqLogic();
+		if (!is_object($eqLogic)) {
+			return array();
+		}
+		$categories = array();
+		foreach ($eqLogic->getCategory() as $key => $value) {
+			if ($value == 1) {
+				$categories[] = $key;
+			}
+		}
+		return $categories;
+	}
+
+	/* Catégorie : celle choisie, sinon la catégorie Jeedom si elle est unique. */
+	public function getEffectiveCategory() {
+		if ($this->getCategory() !== null) {
+			return $this->getCategory();
+		}
+		$categories = $this->getJeedomCategories();
+		return (count($categories) == 1) ? $categories[0] : null;
+	}
+
+	public function getGroupNames() {
+		$rows = DB::Prepare('SELECT g.name FROM electrack_group g JOIN electrack_source_group sg ON sg.group_id=g.id WHERE sg.source_id=:id ORDER BY g.name',
+			array('id' => $this->getId()), DB::FETCH_TYPE_ALL);
+		return array_column($rows, 'name');
+	}
+
+	/* Remplace les groupes de la source ; les groupes inconnus sont créés. */
+	public function setGroupNames($_names) {
+		DB::Prepare('DELETE FROM electrack_source_group WHERE source_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		foreach (array_unique(array_filter(array_map('trim', $_names))) as $name) {
+			$name = mb_substr($name, 0, 127);
+			DB::Prepare('INSERT IGNORE INTO electrack_group (name) VALUES (:name)', array('name' => $name), DB::FETCH_TYPE_ROW);
+			$group = DB::Prepare('SELECT id FROM electrack_group WHERE name=:name', array('name' => $name), DB::FETCH_TYPE_ROW);
+			DB::Prepare('INSERT IGNORE INTO electrack_source_group (source_id, group_id) VALUES (:source, :group)',
+				array('source' => $this->getId(), 'group' => $group['id']), DB::FETCH_TYPE_ROW);
+		}
 	}
 
 	/* Nom affiché : nom saisi, sinon nom de l'équipement Jeedom de la commande. */
@@ -307,6 +382,30 @@ class electrackSource {
 	public function setIsEnable($_isEnable) {
 		$this->_changed = utils::attrChanged($this->_changed, $this->isEnable, $_isEnable);
 		$this->isEnable = $_isEnable;
+		return $this;
+	}
+	public function getType_id() {
+		return $this->type_id;
+	}
+	public function setType_id($_type_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->type_id, $_type_id);
+		$this->type_id = $_type_id;
+		return $this;
+	}
+	public function getCategory() {
+		return $this->category;
+	}
+	public function setCategory($_category) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->category, $_category);
+		$this->category = $_category;
+		return $this;
+	}
+	public function getObject_id() {
+		return $this->object_id;
+	}
+	public function setObject_id($_object_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->object_id, $_object_id);
+		$this->object_id = $_object_id;
 		return $this;
 	}
 	public function getChanged() {

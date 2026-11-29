@@ -18,6 +18,7 @@
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/electrackSource.class.php';
 require_once __DIR__ . '/electrackEnergy.class.php';
+require_once __DIR__ . '/electrackLevel.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -25,7 +26,7 @@ require_once __DIR__ . '/electrackEnergy.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 2;
+	const DB_VERSION = 3;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -136,6 +137,34 @@ class electrack extends eqLogic {
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
 			config::save('dbVersion', 2, __CLASS__);
 		}
+		if ($version < 3) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_type` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`name` VARCHAR(127) NOT NULL,
+				`parent_id` INT UNSIGNED NULL,
+				`builtin` VARCHAR(32) NULL,
+				PRIMARY KEY (`id`),
+				UNIQUE KEY `builtin` (`builtin`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_group` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`name` VARCHAR(127) NOT NULL,
+				PRIMARY KEY (`id`),
+				UNIQUE KEY `name` (`name`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_source_group` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`group_id` INT UNSIGNED NOT NULL,
+				PRIMARY KEY (`source_id`, `group_id`),
+				KEY `group_id` (`group_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			$columns = array_column(DB::Prepare('SHOW COLUMNS FROM `electrack_source`', array(), DB::FETCH_TYPE_ALL), 'Field');
+			if (!in_array('type_id', $columns)) {
+				DB::Prepare('ALTER TABLE `electrack_source` ADD `type_id` INT UNSIGNED NULL, ADD `category` VARCHAR(32) NULL, ADD `object_id` INT NULL', array(), DB::FETCH_TYPE_ROW);
+			}
+			electrackLevel::seedTypes();
+			config::save('dbVersion', 3, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -144,7 +173,7 @@ class electrack extends eqLogic {
 		if (is_object($listener)) {
 			$listener->remove();
 		}
-		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state') as $table) {
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group') as $table) {
 			DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
 		}
 		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
@@ -245,6 +274,14 @@ class electrack extends eqLogic {
 
 	/*     * ***********************Crons*************************** */
 
+	public static function cron() {
+		try {
+			electrackLevel::updatePowerCommands();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la mise à jour des puissances :', __FILE__) . ' ' . $e->getMessage());
+		}
+	}
+
 	public static function cron5() {
 		try {
 			self::flush();
@@ -255,6 +292,12 @@ class electrack extends eqLogic {
 			electrackEnergy::process();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors du calcul de l\'énergie :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
+			electrackLevel::cacheSlotPower();
+			electrackLevel::updateEnergyCommands();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la mise à jour des commandes :', __FILE__) . ' ' . $e->getMessage());
 		}
 	}
 
@@ -603,6 +646,12 @@ class electrack extends eqLogic {
 	public function postSave() {
 		// L'activation ou la désactivation du compteur change les sources écoutées.
 		self::updateListener();
+		electrackLevel::ensureCommands($this);
+	}
+
+	/* Équipement de suivi d'un niveau (pièce, groupe, type, catégorie) plutôt qu'un compteur. */
+	public function isLevel() {
+		return $this->getConfiguration('level') != '';
 	}
 }
 

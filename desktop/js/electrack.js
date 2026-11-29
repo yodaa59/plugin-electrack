@@ -92,6 +92,7 @@ function addCmdToTable(_cmd) {
 
 var electrack = {
   roles: {},
+  taxonomy: { types: [], groups: [], categories: {}, objects: [] },
   discovered: [],
   ajax: function(_action, _data, _success, _async) {
     _data = _data || {}
@@ -142,9 +143,14 @@ function printEqLogic(_eqLogic) {
   document.getElementById('div_electrackBalance').innerHTML = ''
   document.getElementById('div_electrackDiscover').style.display = 'none'
   const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
-  document.querySelector('.electrackNeedSave').style.display = isNew ? '' : 'none'
-  document.querySelector('.electrackSources').style.display = isNew ? 'none' : ''
-  if (isNew) {
+  const isLevel = (_eqLogic.configuration && _eqLogic.configuration.level && _eqLogic.configuration.level != '')
+  document.querySelector('.electrackNeedSave').style.display = (isNew && !isLevel) ? '' : 'none'
+  document.querySelector('.electrackIsLevel').style.display = isLevel ? '' : 'none'
+  document.querySelector('.electrackSources').style.display = (isNew || isLevel) ? 'none' : ''
+  for (const id of ['bt_electrackEnergyTab', 'bt_electrackHealthTab']) {
+    document.getElementById(id).closest('li').style.display = isLevel ? 'none' : ''
+  }
+  if (isNew || isLevel) {
     return
   }
   electrackLoadSources()
@@ -166,6 +172,8 @@ function saveEqLogic(_eqLogic) {
 function electrackLoadSources() {
   electrack.ajax('getSources', { eqLogic_id: electrack.eqLogicId() }, function(result) {
     electrack.roles = result.roles
+    electrack.taxonomy = result.taxonomy
+    electrackGroupsDatalist()
     let tbody = document.querySelector('#table_electrackSources tbody')
     tbody.innerHTML = ''
     result.sources.forEach(function(source) {
@@ -201,6 +209,7 @@ function electrackAddSourceRow(_source, _sources) {
     html += '</div></td>'
   }
   html += '<td><select class="sourceAttr form-control input-sm" data-l1key="parent_id">' + electrackParentOptions(_sources || [], _source.id) + '</select></td>'
+  html += '<td>' + electrackClassCell(_source) + '</td>'
   html += '<td>'
   html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="isEnable">{{Active}}</label> '
   html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="invert">{{Inverser le signe}} <sup><i class="fas fa-question-circle tooltips" title="{{À cocher si l\'appareil compte en négatif ce qui devrait être positif (pince montée à l\'envers, onduleur…).}}"></i></sup></label>'
@@ -464,3 +473,120 @@ function electrackLoadEnergy() {
     document.querySelector('#table_electrackEnergy tbody').innerHTML = rows
   })
 }
+
+/* ************************************************************************
+ * Classement des sources
+ * ************************************************************************/
+
+function electrackGroupsDatalist() {
+  let list = document.getElementById('dl_electrackGroups')
+  if (!list) {
+    list = document.createElement('datalist')
+    list.id = 'dl_electrackGroups'
+    document.body.appendChild(list)
+  }
+  list.innerHTML = electrack.taxonomy.groups.map(g => '<option value="' + electrack.escape(g.name) + '">').join('')
+}
+
+function electrackTypeOptions() {
+  let html = '<option value="">{{Type : non précisé}}</option>'
+  electrack.taxonomy.types.forEach(function(type) {
+    html += '<option value="' + type.id + '">' + '&nbsp;&nbsp;'.repeat(type.depth) + electrack.escape(type.name) + '</option>'
+  })
+  return html + '<option value="__new__">{{+ Nouveau type…}}</option>'
+}
+
+function electrackClassCell(_source) {
+  let auto = _source.autoObject ? '{{Pièce auto}} : ' + electrack.escape(_source.autoObject) : '{{Pièce : celle de l\'équipement}}'
+  let objects = '<option value="">' + auto + '</option>'
+  electrack.taxonomy.objects.forEach(function(object) {
+    objects += '<option value="' + object.id + '">' + '&nbsp;&nbsp;'.repeat(object.depth) + electrack.escape(object.name) + '</option>'
+  })
+  let jeedomCats = _source.jeedomCategories || []
+  let autoCat = (jeedomCats.length == 1) ? '{{Catégorie auto}} : ' + electrack.escape(electrack.taxonomy.categories[jeedomCats[0]] || jeedomCats[0]) : '{{Catégorie : à choisir}}'
+  let categories = '<option value="">' + autoCat + '</option>'
+  for (const key in electrack.taxonomy.categories) {
+    categories += '<option value="' + key + '">' + electrack.escape(electrack.taxonomy.categories[key]) + '</option>'
+  }
+  let html = '<div style="display:flex;flex-wrap:wrap;gap:3px;">'
+  html += '<select class="sourceAttr form-control input-sm" data-l1key="object_id" style="width:49%;">' + objects + '</select>'
+  html += '<select class="sourceAttr form-control input-sm" data-l1key="category" style="width:49%;' + ((jeedomCats.length != 1 && !_source.category) ? 'border-color:var(--al-warning-color);' : '') + '">' + categories + '</select>'
+  html += '<select class="sourceAttr form-control input-sm electrackTypeSelect" data-l1key="type_id" style="width:49%;">' + electrackTypeOptions() + '</select>'
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="groups" list="dl_electrackGroups" placeholder="{{Groupes (ex. Serveurs, Noël)}}" title="{{Séparez les groupes par des virgules. Un groupe inconnu est créé.}}" style="width:49%;">'
+  html += '</div>'
+  return html
+}
+
+document.getElementById('sourcestab').addEventListener('change', function(event) {
+  let select = event.target.closest('.electrackTypeSelect')
+  if (!select || select.value != '__new__') {
+    return
+  }
+  select.value = ''
+  jeeDialog.prompt('{{Nom du nouveau type d\'appareil (il sera rangé sous le type choisi avant, s\'il y en a un) :}}', function(name) {
+    if (name === null || name.trim() == '') {
+      return
+    }
+    electrack.ajax('addType', { name: name, parent_id: '' }, function(result) {
+      electrack.taxonomy = result.taxonomy
+      document.querySelectorAll('.electrackTypeSelect').forEach(function(other) {
+        let value = other.value
+        other.innerHTML = electrackTypeOptions()
+        other.value = value
+      })
+      select.value = result.id
+      jeeFrontEnd.modifyWithoutSave = true
+    })
+  })
+})
+
+/* ************************************************************************
+ * Répartition (page d'accueil du plugin)
+ * ************************************************************************/
+
+function electrackLoadBreakdown() {
+  let level = document.getElementById('sel_electrackLevel').value
+  electrack.ajax('breakdown', { level: level, period: document.getElementById('sel_electrackLevelPeriod').value }, function(result) {
+    let total = result.total
+    let info = '<p class="text-muted">{{Total mesuré par les appareils}} : <strong>' + electrackKwh(total) + '</strong>'
+    if (result.meterUnmeasured > 0) {
+      info += ' - {{non mesuré par les compteurs généraux}} : ' + electrackKwh(result.meterUnmeasured)
+    }
+    info += '</p>'
+    if (level == 'group') {
+      let sum = result.items.filter(i => i.depth == 0).reduce((a, i) => a + i.value, 0)
+      if (sum > total + 1) {
+        info += '<div class="alert alert-info">{{Un appareil peut appartenir à plusieurs groupes : la somme des groupes}} (' + electrackKwh(sum) + ') {{dépasse le total.}}</div>'
+      }
+    }
+    document.getElementById('div_electrackLevelInfo').innerHTML = info
+    let rows = ''
+    result.items.forEach(function(item) {
+      let part = (total > 0) ? Math.round(item.value / total * 100) + ' %' : ''
+      let eqLogicId = result.levelEqLogics[item.key]
+      let button = eqLogicId
+        ? '<a class="btn btn-default btn-xs" href="index.php?v=d&m=electrack&p=electrack&id=' + eqLogicId + '"><i class="fas fa-external-link-alt"></i> {{Voir l\'équipement}}</a>'
+        : '<a class="btn btn-success btn-xs bt_electrackCreateLevel" data-key="' + electrack.escape(item.key) + '"><i class="fas fa-plus"></i> {{Créer l\'équipement}}</a>'
+      rows += '<tr><td style="padding-left:' + (8 + item.depth * 25) + 'px;">' + electrack.escape(item.name) + '</td><td>' + electrackKwh(item.value) + '</td><td>' + part + '</td><td>' + button + '</td></tr>'
+    })
+    if (level != 'group' && result.unassigned != 0) {
+      rows += '<tr><td><em>{{Non classé}}</em></td><td>' + electrackKwh(result.unassigned) + '</td><td>' + ((total > 0) ? Math.round(result.unassigned / total * 100) + ' %' : '') + '</td><td></td></tr>'
+    }
+    document.querySelector('#table_electrackLevel tbody').innerHTML = (rows == '') ? '<tr><td colspan="4" class="text-center">{{Rien à afficher pour l\'instant}}</td></tr>' : rows
+  })
+}
+
+document.getElementById('bt_electrackLevelRefresh').addEventListener('click', electrackLoadBreakdown)
+document.getElementById('sel_electrackLevel').addEventListener('change', electrackLoadBreakdown)
+document.getElementById('sel_electrackLevelPeriod').addEventListener('change', electrackLoadBreakdown)
+document.getElementById('table_electrackLevel').addEventListener('click', function(event) {
+  let button = event.target.closest('.bt_electrackCreateLevel')
+  if (!button) {
+    return
+  }
+  electrack.ajax('createLevelEqLogic', { level: document.getElementById('sel_electrackLevel').value, key: button.getAttribute('data-key') }, function(result) {
+    jeedomUtils.showAlert({ message: '{{Équipement créé. Il apparaît dans « Suivis pour le dashboard ».}}', level: 'success' })
+    electrackLoadBreakdown()
+  })
+})
+electrackLoadBreakdown()
