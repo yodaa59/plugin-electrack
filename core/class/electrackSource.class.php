@@ -128,6 +128,13 @@ class electrackSource {
 			if (!is_object($parent) || $parent->getEqLogic_id() != $this->getEqLogic_id()) {
 				throw new Exception(__('La source parente doit appartenir au même compteur général', __FILE__));
 			}
+			// Pas de boucle : en remontant les parents, on ne doit jamais retomber sur cette source.
+			for ($i = 0; is_object($parent) && $i < 100; $i++) {
+				if ($this->getId() !== null && $parent->getId() == $this->getId()) {
+					throw new Exception(__('Imbrication impossible : une source ne peut pas être branchée sur un appareil qui dépend d\'elle', __FILE__));
+				}
+				$parent = ($parent->getParent_id() === null) ? null : self::byId($parent->getParent_id());
+			}
 		}
 	}
 

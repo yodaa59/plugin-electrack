@@ -24,5 +24,31 @@ if (!isConnect()) {
 ?>
 <form class="form-horizontal">
   <fieldset>
+    <legend><i class="fas fa-database"></i> {{Données}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Conservation des mesures brutes (jours)}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Chaque valeur reçue est gardée ce nombre de jours, puis supprimée. Les totaux calculés sont conservés bien plus longtemps. Par défaut : 7 jours.}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey form-control" data-l1key="rawRetention" type="number" min="1" max="90" placeholder="7"/>
+      </div>
+    </div>
+    <legend><i class="fas fa-shield-alt"></i> {{Contrôle des valeurs}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Puissance maximale possible (W)}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Une valeur au-delà est jugée impossible et écartée (ex. pic à 999 999 W). Modifiable source par source. Par défaut : 36 000 W, le maximum d'un abonnement domestique.}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey form-control" data-l1key="defaultMaxPower" type="number" min="100" placeholder="36000"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Source muette après (secondes)}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Une source qui n'a rien envoyé depuis ce délai est signalée dans l'onglet Santé. Par défaut : 3 600 secondes (1 heure).}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey form-control" data-l1key="muteDelay" type="number" min="60" placeholder="3600"/>
+      </div>
+    </div>
   </fieldset>
 </form>

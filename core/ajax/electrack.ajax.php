@@ -56,6 +56,8 @@ try {
         if (!is_array($sources)) {
             throw new Exception(__('Données invalides', __FILE__));
         }
+        DB::beginTransaction();
+        try {
         foreach ($sources as $data) {
             $source = (isset($data['id']) && $data['id'] != '') ? electrackSource::byId($data['id']) : new electrackSource();
             if (!is_object($source) || ($source->getId() != '' && $source->getEqLogic_id() != $eqLogic_id)) {
@@ -79,6 +81,12 @@ try {
                 }
             }
             $source->save();
+        }
+        DB::commit();
+        } catch (Throwable $e) {
+            DB::rollBack();
+            electrack::updateListener();
+            throw new Exception($e->getMessage());
         }
         ajax::success();
     }
