@@ -253,15 +253,13 @@ class electrack extends eqLogic {
 		}
 
 		// Jeedom ne déclenche pas les listeners quand une valeur se répète : une puissance stable
-		// (radiateur à 2000 W pendant 3 h) ne produirait aucune mesure. La date de collecte, elle,
-		// est mise à jour à chaque relevé : on ajoute donc la valeur courante à cette date.
+		// (radiateur à 2000 W pendant 3 h) ou un index immobile (solaire la nuit) ne produirait
+		// aucune mesure. La date de collecte, elle, est mise à jour à chaque relevé : on ajoute
+		// donc la valeur courante à cette date.
 		$windowStart = $first * self::BUCKET;
 		foreach (self::getMap() as $cmd_id => $targets) {
 			$cmd = null;
 			foreach ($targets as $target) {
-				if ($target['kind'] != 'P') {
-					continue;
-				}
 				if ($cmd === null) {
 					$cmd = cmd::byId($cmd_id);
 				}
@@ -273,7 +271,7 @@ class electrack extends eqLogic {
 				if ($ts === false || $ts < $windowStart || !is_numeric($value)) {
 					break;
 				}
-				$values[$target['source_id']]['P'][] = array($ts, $value * $target['factor']);
+				$values[$target['source_id']][$target['kind']][] = array($ts, $value * $target['factor']);
 			}
 		}
 
