@@ -337,26 +337,35 @@ class electrack extends eqLogic {
 			return $rows;
 		}
 
-		// Index : comparaison avec le dernier index valide connu.
+		// Index : classement à partir de la dernière référence connue ; une valeur douteuse en fin
+		// de lot attend la valeur suivante (tampon « pending ») avant d'être tranchée.
 		$last = DB::Prepare('SELECT UNIX_TIMESTAMP(`datetime`) ts, `value` FROM electrack_raw
 			WHERE source_id=:source_id AND kind="E" AND status<>:aberrant ORDER BY `datetime` DESC LIMIT 1',
 			array('source_id' => $_source->getId(), 'aberrant' => electrackSource::STATUS_ABERRANT), DB::FETCH_TYPE_ROW);
 		$prevTs = is_array($last) ? (int) $last['ts'] : null;
 		$prevValue = is_array($last) ? (float) $last['value'] : null;
+		$pendingKey = 'electrack::pendingE::' . $_source->getId();
+		$pending = cache::byKey($pendingKey)->getValue(null);
+		if (is_array($pending) && !isset($bySecond[(int) $pending[0]])) {
+			$bySecond[(int) $pending[0]] = $pending[1];
+			ksort($bySecond);
+		}
+		$points = array();
 		foreach ($bySecond as $ts => $value) {
-			$status = electrackSource::STATUS_OK;
-			if ($prevValue !== null && $ts > $prevTs) {
-				if ($value < $prevValue - 0.5) {
-					$status = electrackSource::STATUS_RESET;
-					log::add(__CLASS__, 'warning', $name . ' : ' . __('index en recul, remise à zéro ou changement de compteur', __FILE__) . ' (' . $prevValue . ' -> ' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
-				} elseif (($value - $prevValue) * 3600 / ($ts - $prevTs) > $maxPower) {
-					$status = electrackSource::STATUS_ABERRANT;
-					log::add(__CLASS__, 'warning', $name . ' : ' . __('saut d\'index aberrant ignoré', __FILE__) . ' (' . $prevValue . ' -> ' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
-				}
-			}
-			if ($status != electrackSource::STATUS_ABERRANT && ($prevTs === null || $ts > $prevTs)) {
-				$prevTs = $ts;
-				$prevValue = $value;
+			$points[] = array($ts, $value);
+		}
+		$result = electrackSource::classifyIndex($points, $prevTs, $prevValue, $maxPower);
+		if ($result['pending'] === null) {
+			cache::delete($pendingKey);
+		} else {
+			cache::set($pendingKey, $result['pending'], 7 * 86400);
+		}
+		foreach ($result['rows'] as $row) {
+			list($ts, $value, $status) = $row;
+			if ($status == electrackSource::STATUS_RESET) {
+				log::add(__CLASS__, 'warning', $name . ' : ' . __('index en recul ou en saut confirmé, remise à zéro ou changement de compteur', __FILE__) . ' (' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
+			} elseif ($status == electrackSource::STATUS_ABERRANT) {
+				log::add(__CLASS__, 'warning', $name . ' : ' . __('index aberrant ignoré', __FILE__) . ' (' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
 			}
 			$rows[] = array((int) $_source->getId(), 'E', date('Y-m-d H:i:s', $ts), $value, $status);
 		}

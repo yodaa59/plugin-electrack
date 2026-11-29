@@ -79,6 +79,54 @@ class electrackSource {
 		return isset(self::ROLES[$_role]) && self::ROLES[$_role]['signed'];
 	}
 
+	/*
+	 * Classe une suite d'index [ts, valeur] (triée) à partir de la référence ($_baseTs, $_baseValue).
+	 * Un recul ou un saut impossible n'est pas tranché seul : la valeur suivante décide.
+	 * - elle reprend l'ancienne série : la valeur était parasite (ex. index à 0 une minute) -> aberrante ;
+	 * - elle prolonge la nouvelle : remise à zéro ou changement de compteur -> nouvelle référence ;
+	 * - pas encore de valeur suivante : la valeur reste en attente (retournée dans 'pending').
+	 * Retourne array('rows' => [[ts, valeur, statut]], 'pending' => [ts, valeur] ou null).
+	 */
+	public static function classifyIndex($_points, $_baseTs, $_baseValue, $_maxPower) {
+		$plausible = function ($fromTs, $fromValue, $ts, $value) use ($_maxPower) {
+			return $value >= $fromValue - 0.5 && ($ts <= $fromTs || ($value - $fromValue) * 3600 / ($ts - $fromTs) <= $_maxPower);
+		};
+		$rows = array();
+		$pending = null;
+		$n = count($_points);
+		for ($i = 0; $i < $n; $i++) {
+			list($ts, $value) = $_points[$i];
+			if ($_baseTs === null) {
+				$rows[] = array($ts, $value, self::STATUS_OK);
+				$_baseTs = $ts;
+				$_baseValue = $value;
+				continue;
+			}
+			if ($ts <= $_baseTs) {
+				continue;
+			}
+			if ($plausible($_baseTs, $_baseValue, $ts, $value)) {
+				$rows[] = array($ts, $value, self::STATUS_OK);
+				$_baseTs = $ts;
+				$_baseValue = $value;
+				continue;
+			}
+			if ($i + 1 >= $n) {
+				$pending = array($ts, $value);
+				break;
+			}
+			list($nextTs, $nextValue) = $_points[$i + 1];
+			if (!$plausible($_baseTs, $_baseValue, $nextTs, $nextValue) && $plausible($ts, $value, $nextTs, $nextValue)) {
+				$rows[] = array($ts, $value, self::STATUS_RESET);
+				$_baseTs = $ts;
+				$_baseValue = $value;
+			} else {
+				$rows[] = array($ts, $value, self::STATUS_ABERRANT);
+			}
+		}
+		return array('rows' => $rows, 'pending' => $pending);
+	}
+
 	/* Facteur de conversion d'une unité Jeedom vers W (puissance) ou Wh (énergie). */
 	public static function unitFactor($_unit) {
 		switch (strtolower(trim((string) $_unit))) {
