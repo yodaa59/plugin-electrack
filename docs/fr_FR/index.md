@@ -57,6 +57,23 @@ Dans la configuration du plugin :
 - **Puissance maximale possible** : 36 000 W par défaut.
 - **Source muette après** : 1 heure par défaut.
 
+## Énergie
+
+L'onglet **Énergie** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
+le mois dernier :
+
+- le **bilan du compteur** : électricité achetée au réseau, renvoyée au réseau, produite, mise en
+  batterie et reprise de la batterie (seulement ce qui existe chez vous) ;
+- la **consommation totale**, calculée ainsi : achetée + produite + reprise de la batterie − renvoyée
+  − mise en batterie ;
+- la consommation de chaque appareil, rangée selon l'option « Branché sur » ;
+- le **non mesuré** : ce qui reste quand on retire des totaux les appareils mesurés. S'il est négatif,
+  une source est sans doute mal déclarée ou comptée deux fois.
+
+La colonne **Données** indique la part du temps réellement mesurée. Pour un appareil sans index,
+la dernière puissance reçue est prolongée au plus 20 minutes (réglable) : au-delà, le temps sans
+mesure est compté comme un trou plutôt que d'inventer une consommation.
+
 ## Santé
 
 L'onglet **Santé** d'un compteur indique, pour chaque source, la dernière valeur reçue par Jeedom,

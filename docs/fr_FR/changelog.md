@@ -7,3 +7,5 @@
 - Collecte des valeurs sans démon, enregistrement groupé toutes les 5 minutes
 - Valeurs impossibles et index qui recule détectés
 - Onglet Santé : dernières valeurs, sources muettes, état de l'enregistrement
+- Énergie par demi-heure, par jour et par mois, à partir des index ou des puissances
+- Onglet Énergie : bilan du compteur, consommation par appareil et non mesuré
