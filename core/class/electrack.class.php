@@ -387,10 +387,10 @@ class electrack extends eqLogic {
 
 		// Index : classement à partir de la dernière référence connue ; une valeur douteuse en fin
 		// de lot attend la valeur suivante (tampon « pending ») avant d'être tranchée.
-		$last = DB::Prepare('SELECT UNIX_TIMESTAMP(`datetime`) ts, `value` FROM electrack_raw
+		$last = DB::Prepare('SELECT `datetime`, `value` FROM electrack_raw
 			WHERE source_id=:source_id AND kind="E" AND status<>:aberrant ORDER BY `datetime` DESC LIMIT 1',
 			array('source_id' => $_source->getId(), 'aberrant' => electrackSource::STATUS_ABERRANT), DB::FETCH_TYPE_ROW);
-		$prevTs = is_array($last) ? (int) $last['ts'] : null;
+		$prevTs = is_array($last) ? strtotime($last['datetime']) : null;
 		$prevValue = is_array($last) ? (float) $last['value'] : null;
 		$pendingKey = 'electrack::pendingE::' . $_source->getId();
 		$pending = cache::byKey($pendingKey)->getValue(null);
@@ -569,8 +569,8 @@ class electrack extends eqLogic {
 				$last = DB::Prepare('SELECT `datetime`, `value`, status FROM electrack_raw WHERE source_id=:id AND kind=:kind ORDER BY `datetime` DESC LIMIT 1',
 					array('id' => $source->getId(), 'kind' => $kind), DB::FETCH_TYPE_ROW);
 				$info['lastRaw'] = is_array($last) ? $last : null;
-				$info['anomalies24h'] = (int) DB::Prepare('SELECT COUNT(*) n FROM electrack_raw WHERE source_id=:id AND kind=:kind AND status<>0 AND `datetime` > NOW() - INTERVAL 1 DAY',
-					array('id' => $source->getId(), 'kind' => $kind), DB::FETCH_TYPE_ROW)['n'];
+				$info['anomalies24h'] = (int) DB::Prepare('SELECT COUNT(*) n FROM electrack_raw WHERE source_id=:id AND kind=:kind AND status<>0 AND `datetime` > :since',
+					array('id' => $source->getId(), 'kind' => $kind, 'since' => date('Y-m-d H:i:s', time() - 86400)), DB::FETCH_TYPE_ROW)['n'];
 				$item['kinds'][$kind] = $info;
 			}
 			$result['sources'][] = $item;

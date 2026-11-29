@@ -85,15 +85,15 @@ class electrackEnergy {
 		$state = self::getState($_source->getId(), $_kind);
 		$prevTs = is_array($state) ? (int) $state['last_ts'] : null;
 		$prevValue = is_array($state) ? (float) $state['last_value'] : null;
-		$rows = DB::Prepare('SELECT UNIX_TIMESTAMP(`datetime`) ts, `value`, status FROM electrack_raw
+		$rows = DB::Prepare('SELECT `datetime`, `value`, status FROM electrack_raw
 			WHERE source_id=:id AND kind=:kind AND status<>:aberrant
-			AND `datetime` > FROM_UNIXTIME(:from) AND `datetime` < FROM_UNIXTIME(:limit)
+			AND `datetime` > :from AND `datetime` < :limit
 			ORDER BY `datetime`', array(
 			'id' => $_source->getId(),
 			'kind' => $_kind,
 			'aberrant' => electrackSource::STATUS_ABERRANT,
-			'from' => ($prevTs === null) ? 0 : $prevTs,
-			'limit' => $_limit,
+			'from' => date('Y-m-d H:i:s', ($prevTs === null) ? 0 : $prevTs),
+			'limit' => date('Y-m-d H:i:s', $_limit),
 		), DB::FETCH_TYPE_ALL);
 		if (!is_array($rows) || count($rows) == 0) {
 			return 0;
@@ -104,7 +104,7 @@ class electrackEnergy {
 		$acc = array();
 
 		foreach ($rows as $row) {
-			$ts = (int) $row['ts'];
+			$ts = strtotime($row['datetime']);
 			$value = (float) $row['value'];
 			if ($prevTs === null) {
 				$prevTs = $ts;
@@ -139,11 +139,11 @@ class electrackEnergy {
 			foreach ($acc as $flow => $slots) {
 				foreach ($slots as $slot => $data) {
 					DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage)
-						VALUES (:id, :flow, FROM_UNIXTIME(:slot), :energy, :coverage)
+						VALUES (:id, :flow, :slot, :energy, :coverage)
 						ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage))', array(
 						'id' => $_source->getId(),
 						'flow' => $flow,
-						'slot' => $slot,
+						'slot' => date('Y-m-d H:i:s', $slot),
 						'energy' => $data[0],
 						'coverage' => min(self::SLOT, (int) round($data[1])),
 						'max' => self::SLOT,
