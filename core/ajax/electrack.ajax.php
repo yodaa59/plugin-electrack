@@ -28,8 +28,77 @@ try {
     En V4 : autoriser l'exécution d'une méthode 'action' en GET en indiquant le(s) nom(s) de(s) action(s) dans un tableau en argument
   */
     ajax::init();
+    require_once __DIR__ . '/../class/electrack.class.php';
 
+    $eqLogic_id = init('eqLogic_id');
+    $meter = ($eqLogic_id === '') ? null : eqLogic::byId($eqLogic_id);
+    if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
+        throw new Exception(__('Compteur général introuvable', __FILE__));
+    }
 
+    if (init('action') == 'getSources') {
+        $return = array();
+        foreach (electrackSource::byEqLogicId($eqLogic_id) as $source) {
+            $item = utils::o2a($source);
+            $item['displayName'] = $source->getDisplayName();
+            foreach (array('E' => 'energy', 'P' => 'power') as $kind => $prefix) {
+                $cmd = $source->getCmd($kind);
+                $item[$prefix . '_cmd'] = is_object($cmd) ? '#' . $cmd->getHumanName() . '#' : '';
+                $item[$prefix . '_unit'] = is_object($cmd) ? $cmd->getUnite() : '';
+            }
+            $return[] = $item;
+        }
+        ajax::success(array('sources' => $return, 'roles' => electrackSource::ROLES));
+    }
+
+    if (init('action') == 'saveSources') {
+        $sources = json_decode(init('sources'), true);
+        if (!is_array($sources)) {
+            throw new Exception(__('Données invalides', __FILE__));
+        }
+        foreach ($sources as $data) {
+            $source = (isset($data['id']) && $data['id'] != '') ? electrackSource::byId($data['id']) : new electrackSource();
+            if (!is_object($source) || ($source->getId() != '' && $source->getEqLogic_id() != $eqLogic_id)) {
+                throw new Exception(__('Source introuvable', __FILE__));
+            }
+            $source->setEqLogic_id($eqLogic_id);
+            foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power') as $field) {
+                if (isset($data[$field])) {
+                    $source->{'set' . ucfirst($field)}(trim((string) $data[$field]));
+                }
+            }
+            foreach (array('energy_cmd_id', 'power_cmd_id') as $field) {
+                if (isset($data[$field])) {
+                    // Accepte « #123# » ou le nom lisible « #[Objet][Équipement][Commande]# »
+                    $source->{'set' . ucfirst($field)}(trim(str_replace('#', '', cmd::humanReadableToCmd(trim((string) $data[$field])))));
+                }
+            }
+            foreach (array('invert', 'isEnable') as $field) {
+                if (isset($data[$field])) {
+                    $source->{'set' . ucfirst($field)}(($data[$field] == 1) ? 1 : 0);
+                }
+            }
+            $source->save();
+        }
+        ajax::success();
+    }
+
+    if (init('action') == 'removeSource') {
+        $source = electrackSource::byId(init('id'));
+        if (!is_object($source)) {
+            throw new Exception(__('Source introuvable', __FILE__));
+        }
+        $source->remove();
+        ajax::success();
+    }
+
+    if (init('action') == 'discover') {
+        ajax::success(electrack::discover());
+    }
+
+    if (init('action') == 'health') {
+        ajax::success(electrack::health(($eqLogic_id === '') ? null : $eqLogic_id));
+    }
 
     throw new Exception(__('Aucune méthode correspondante à', __FILE__) . ' : ' . init('action'));
     /*     * *********Catch exeption*************** */

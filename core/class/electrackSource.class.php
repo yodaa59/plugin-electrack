@@ -1,0 +1,263 @@
+<?php
+/* This file is part of the electrack plugin for Jeedom.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+require_once __DIR__ . '/../../../../core/php/core.inc.php';
+
+/**
+ * Source de mesure : une commande d'index et/ou une commande de puissance,
+ * rattachée à un compteur général (équipement electrack).
+ */
+class electrackSource {
+
+	/* Rôles : les rôles signés produisent deux flux (positif / négatif). */
+	const ROLES = array(
+		'consumption' => array('signed' => false, 'name' => 'Consommation d\'un appareil ou d\'un circuit'),
+		'grid_import' => array('signed' => false, 'name' => 'Électricité achetée au réseau'),
+		'grid_export' => array('signed' => false, 'name' => 'Électricité renvoyée au réseau'),
+		'grid' => array('signed' => true, 'name' => 'Réseau, valeur signée (+ achat / − renvoi)'),
+		'production' => array('signed' => false, 'name' => 'Ce que je produis'),
+		'battery_charge' => array('signed' => false, 'name' => 'Charge de la batterie'),
+		'battery_discharge' => array('signed' => false, 'name' => 'Décharge de la batterie'),
+		'battery' => array('signed' => true, 'name' => 'Batterie, valeur signée (+ décharge / − charge)'),
+	);
+
+	/* Mesures brutes : statut */
+	const STATUS_OK = 0;
+	const STATUS_ABERRANT = 1;
+	const STATUS_RESET = 2;
+
+	/*     * *************************Attributs****************************** */
+
+	protected $id;
+	protected $eqLogic_id;
+	protected $parent_id;
+	protected $name;
+	protected $role = 'consumption';
+	protected $energy_cmd_id;
+	protected $power_cmd_id;
+	protected $invert = 0;
+	protected $max_gap;
+	protected $max_power;
+	protected $isEnable = 1;
+	protected $_changed = false;
+
+	/*     * ***********************Méthodes statiques*************************** */
+
+	public static function byId($_id) {
+		$sql = 'SELECT ' . DB::buildField(__CLASS__) . ' FROM electrack_source WHERE id=:id';
+		return DB::Prepare($sql, array('id' => $_id), DB::FETCH_TYPE_ROW, PDO::FETCH_CLASS, __CLASS__);
+	}
+
+	public static function byEqLogicId($_eqLogic_id) {
+		$sql = 'SELECT ' . DB::buildField(__CLASS__) . ' FROM electrack_source WHERE eqLogic_id=:eqLogic_id ORDER BY id';
+		return DB::Prepare($sql, array('eqLogic_id' => $_eqLogic_id), DB::FETCH_TYPE_ALL, PDO::FETCH_CLASS, __CLASS__);
+	}
+
+	public static function all($_onlyEnable = false) {
+		$sql = 'SELECT ' . DB::buildField(__CLASS__) . ' FROM electrack_source';
+		if ($_onlyEnable) {
+			$sql .= ' WHERE isEnable=1';
+		}
+		return DB::Prepare($sql . ' ORDER BY id', array(), DB::FETCH_TYPE_ALL, PDO::FETCH_CLASS, __CLASS__);
+	}
+
+	public static function isSignedRole($_role) {
+		return isset(self::ROLES[$_role]) && self::ROLES[$_role]['signed'];
+	}
+
+	/* Facteur de conversion d'une unité Jeedom vers W (puissance) ou Wh (énergie). */
+	public static function unitFactor($_unit) {
+		switch (strtolower(trim((string) $_unit))) {
+			case 'kw':
+			case 'kwh':
+				return 1000;
+			default:
+				return 1;
+		}
+	}
+
+	/*     * *********************Méthodes d'instance************************* */
+
+	public function getTableName() {
+		return 'electrack_source';
+	}
+
+	public function preSave() {
+		if (!isset(self::ROLES[$this->getRole()])) {
+			throw new Exception(__('Rôle de source inconnu :', __FILE__) . ' ' . $this->getRole());
+		}
+		if (!is_object(eqLogic::byId($this->getEqLogic_id()))) {
+			throw new Exception(__('Compteur général introuvable', __FILE__));
+		}
+		if ($this->getEnergy_cmd_id() == '' && $this->getPower_cmd_id() == '') {
+			throw new Exception(__('Une source doit avoir une commande d\'index ou de puissance', __FILE__));
+		}
+		foreach (array('energy_cmd_id', 'power_cmd_id', 'parent_id', 'max_gap', 'max_power') as $field) {
+			if ($this->$field === '') {
+				$this->$field = null;
+			}
+		}
+		foreach (array($this->getEnergy_cmd_id(), $this->getPower_cmd_id()) as $cmd_id) {
+			if ($cmd_id === null) {
+				continue;
+			}
+			$cmd = cmd::byId($cmd_id);
+			if (!is_object($cmd) || $cmd->getType() != 'info' || $cmd->getSubType() != 'numeric') {
+				throw new Exception(__('Commande invalide (info numérique attendue) :', __FILE__) . ' ' . $cmd_id);
+			}
+		}
+		if ($this->getParent_id() !== null) {
+			if ($this->getParent_id() == $this->getId()) {
+				throw new Exception(__('Une source ne peut pas être son propre parent', __FILE__));
+			}
+			$parent = self::byId($this->getParent_id());
+			if (!is_object($parent) || $parent->getEqLogic_id() != $this->getEqLogic_id()) {
+				throw new Exception(__('La source parente doit appartenir au même compteur général', __FILE__));
+			}
+		}
+	}
+
+	public function save() {
+		DB::save($this);
+		electrack::updateListener();
+		return $this;
+	}
+
+	public function remove() {
+		DB::Prepare('UPDATE electrack_source SET parent_id=NULL WHERE parent_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		DB::remove($this);
+		electrack::updateListener();
+	}
+
+	public function getCmd($_kind) {
+		$cmd_id = ($_kind == 'E') ? $this->getEnergy_cmd_id() : $this->getPower_cmd_id();
+		return ($cmd_id === null) ? null : cmd::byId($cmd_id);
+	}
+
+	/* Nom affiché : nom saisi, sinon nom de l'équipement Jeedom de la commande. */
+	public function getDisplayName() {
+		if ($this->getName() != '') {
+			return $this->getName();
+		}
+		foreach (array('P', 'E') as $kind) {
+			$cmd = $this->getCmd($kind);
+			if (is_object($cmd)) {
+				return $cmd->getEqLogic()->getHumanName();
+			}
+		}
+		return '#' . $this->getId();
+	}
+
+	/*     * **********************Getteurs Setteurs*************************** */
+
+	public function getId() {
+		return $this->id;
+	}
+	public function setId($_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->id, $_id);
+		$this->id = $_id;
+		return $this;
+	}
+	public function getEqLogic_id() {
+		return $this->eqLogic_id;
+	}
+	public function setEqLogic_id($_eqLogic_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->eqLogic_id, $_eqLogic_id);
+		$this->eqLogic_id = $_eqLogic_id;
+		return $this;
+	}
+	public function getParent_id() {
+		return $this->parent_id;
+	}
+	public function setParent_id($_parent_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->parent_id, $_parent_id);
+		$this->parent_id = $_parent_id;
+		return $this;
+	}
+	public function getName() {
+		return $this->name;
+	}
+	public function setName($_name) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->name, $_name);
+		$this->name = $_name;
+		return $this;
+	}
+	public function getRole() {
+		return $this->role;
+	}
+	public function setRole($_role) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->role, $_role);
+		$this->role = $_role;
+		return $this;
+	}
+	public function getEnergy_cmd_id() {
+		return $this->energy_cmd_id;
+	}
+	public function setEnergy_cmd_id($_cmd_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->energy_cmd_id, $_cmd_id);
+		$this->energy_cmd_id = $_cmd_id;
+		return $this;
+	}
+	public function getPower_cmd_id() {
+		return $this->power_cmd_id;
+	}
+	public function setPower_cmd_id($_cmd_id) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->power_cmd_id, $_cmd_id);
+		$this->power_cmd_id = $_cmd_id;
+		return $this;
+	}
+	public function getInvert() {
+		return $this->invert;
+	}
+	public function setInvert($_invert) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->invert, $_invert);
+		$this->invert = $_invert;
+		return $this;
+	}
+	public function getMax_gap() {
+		return $this->max_gap;
+	}
+	public function setMax_gap($_max_gap) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->max_gap, $_max_gap);
+		$this->max_gap = $_max_gap;
+		return $this;
+	}
+	public function getMax_power() {
+		return $this->max_power;
+	}
+	public function setMax_power($_max_power) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->max_power, $_max_power);
+		$this->max_power = $_max_power;
+		return $this;
+	}
+	public function getIsEnable() {
+		return $this->isEnable;
+	}
+	public function setIsEnable($_isEnable) {
+		$this->_changed = utils::attrChanged($this->_changed, $this->isEnable, $_isEnable);
+		$this->isEnable = $_isEnable;
+		return $this;
+	}
+	public function getChanged() {
+		return $this->_changed;
+	}
+	public function setChanged($_changed) {
+		$this->_changed = $_changed;
+		return $this;
+	}
+}

@@ -16,12 +16,515 @@
  */
 
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
+require_once __DIR__ . '/electrackSource.class.php';
 
+/**
+ * Équipement electrack = compteur général.
+ */
 class electrack extends eqLogic {
+
+	/* Version du schéma de base de données */
+	const DB_VERSION = 1;
+
+	/* Durée d'une tranche du tampon de collecte, en secondes */
+	const BUCKET = 300;
+
+	/* Délai avant de considérer une tranche comme terminée, en secondes */
+	const BUCKET_GRACE = 30;
+
+	/* Rattrapage maximal après un arrêt, en tranches (24 h) */
+	const BUCKET_CATCHUP = 288;
+
+	/* Plugins dont les commandes sont déjà des calculs : masquées à la découverte */
+	const DERIVED_PLUGINS = array('conso', 'consoWidget', 'energy3', 'ElectricityCost', 'electrack');
+
+	/* Types génériques Jeedom reconnus et grandeur associée (P = puissance, E = énergie) */
+	const GENERIC_TYPES = array(
+		'POWER' => 'P',
+		'CONSUMPTION' => 'E',
+		'DAILY_CONSUMPTION' => 'E',
+		'PRODUCTION' => 'E',
+		'DAILY_PRODUCTION' => 'E',
+	);
+
+	/* Unités reconnues et grandeur associée */
+	const UNITS = array('w' => 'P', 'kw' => 'P', 'va' => 'P', 'wh' => 'E', 'kwh' => 'E');
+
+	/* Valeurs par défaut de la configuration */
+	const DEFAULTS = array(
+		'rawRetention' => 7,        // jours
+		'defaultMaxPower' => 36000, // W
+		'muteDelay' => 3600,        // s
+	);
+
+	/*     * ***********************Configuration*************************** */
+
+	public static function getParam($_key) {
+		$value = config::byKey($_key, __CLASS__, '');
+		return ($value === '' || $value === null) ? self::DEFAULTS[$_key] : $value;
+	}
+
+	/*     * ***********************Base de données*************************** */
+
+	/* Crée ou met à jour les tables selon la version de schéma enregistrée. */
+	public static function migrate() {
+		$version = (int) config::byKey('dbVersion', __CLASS__, 0);
+		if ($version < 1) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_source` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`eqLogic_id` INT NOT NULL,
+				`parent_id` INT UNSIGNED NULL,
+				`name` VARCHAR(127) NULL,
+				`role` VARCHAR(32) NOT NULL DEFAULT "consumption",
+				`energy_cmd_id` INT NULL,
+				`power_cmd_id` INT NULL,
+				`invert` TINYINT(1) NOT NULL DEFAULT 0,
+				`max_gap` INT UNSIGNED NULL,
+				`max_power` INT UNSIGNED NULL,
+				`isEnable` TINYINT(1) NOT NULL DEFAULT 1,
+				PRIMARY KEY (`id`),
+				KEY `eqLogic_id` (`eqLogic_id`),
+				KEY `parent_id` (`parent_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_raw` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`kind` CHAR(1) NOT NULL,
+				`datetime` DATETIME NOT NULL,
+				`value` DOUBLE NOT NULL,
+				`status` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+				PRIMARY KEY (`source_id`, `kind`, `datetime`),
+				KEY `datetime` (`datetime`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			config::save('dbVersion', 1, __CLASS__);
+		}
+	}
+
+	/* Supprime toutes les données du plugin (désinstallation). */
+	public static function uninstall() {
+		$listener = listener::byClassAndFunction(__CLASS__, 'onEvent');
+		if (is_object($listener)) {
+			$listener->remove();
+		}
+		DB::Prepare('DROP TABLE IF EXISTS `electrack_raw`', array(), DB::FETCH_TYPE_ROW);
+		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
+		cache::delete('electrack::map');
+		config::remove('dbVersion', __CLASS__);
+		config::remove('lastBucket', __CLASS__);
+		config::remove('lastFlush', __CLASS__);
+	}
+
+	/*     * ***********************Collecte*************************** */
+
+	/*
+	 * Reconstruit la table de correspondance commande -> sources (en cache)
+	 * et l'unique listener du plugin.
+	 */
+	public static function updateListener() {
+		$map = array();
+		foreach (electrackSource::all(true) as $source) {
+			$eqLogic = eqLogic::byId($source->getEqLogic_id());
+			if (!is_object($eqLogic) || $eqLogic->getIsEnable() != 1) {
+				continue;
+			}
+			foreach (array('E', 'P') as $kind) {
+				$cmd = $source->getCmd($kind);
+				if (!is_object($cmd)) {
+					continue;
+				}
+				$map[$cmd->getId()][] = array(
+					'source_id' => (int) $source->getId(),
+					'kind' => $kind,
+					'factor' => electrackSource::unitFactor($cmd->getUnite()),
+				);
+			}
+		}
+		cache::set('electrack::map', $map);
+
+		$listener = listener::byClassAndFunction(__CLASS__, 'onEvent');
+		if (count($map) == 0) {
+			if (is_object($listener)) {
+				$listener->remove();
+			}
+			return;
+		}
+		if (!is_object($listener)) {
+			$listener = new listener();
+			$listener->setClass(__CLASS__);
+			$listener->setFunction('onEvent');
+		}
+		// Exécution dans le processus émetteur : aucun processus PHP lancé par valeur reçue.
+		$listener->setOption(array('background' => false));
+		$listener->emptyEvent();
+		foreach (array_keys($map) as $cmd_id) {
+			$listener->addEvent($cmd_id);
+		}
+		$listener->save();
+	}
+
+	public static function getMap() {
+		$map = cache::byKey('electrack::map')->getValue(null);
+		if (!is_array($map)) {
+			self::updateListener();
+			$map = cache::byKey('electrack::map')->getValue(array());
+		}
+		return $map;
+	}
+
+	public static function bufferKey($_cmd_id, $_bucket) {
+		return 'electrack::buf::' . $_cmd_id . '::' . $_bucket;
+	}
+
+	/*
+	 * Réception d'une valeur. Exécuté dans le processus du plugin qui émet la valeur :
+	 * doit rester minimal, sans accès base, et ne jamais lever d'erreur.
+	 */
+	public static function onEvent($_options) {
+		try {
+			$value = $_options['value'] ?? null;
+			if (!is_numeric($value)) {
+				return;
+			}
+			$now = time();
+			$ts = (!empty($_options['datetime'])) ? strtotime($_options['datetime']) : false;
+			if ($ts === false) {
+				$ts = $now;
+			}
+			$key = self::bufferKey((int) $_options['event_id'], intdiv($now, self::BUCKET));
+			$buffer = cache::byKey($key)->getValue(array());
+			if (!is_array($buffer)) {
+				$buffer = array();
+			}
+			$buffer[] = array($ts, (float) $value);
+			cache::set($key, $buffer, 2 * 86400);
+		} catch (Throwable $e) {
+			// Ne jamais perturber le plugin émetteur.
+		}
+	}
+
+	/*     * ***********************Crons*************************** */
+
+	public static function cron5() {
+		try {
+			self::flush();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de l\'enregistrement des mesures :', __FILE__) . ' ' . $e->getMessage());
+		}
+	}
+
+	public static function cronDaily() {
+		try {
+			self::updateListener();
+			self::purge();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la purge :', __FILE__) . ' ' . $e->getMessage());
+		}
+	}
+
+	/* Vide les tranches terminées du tampon vers la table des mesures brutes. */
+	public static function flush() {
+		$start = microtime(true);
+		$lastComplete = intdiv(time() - self::BUCKET_GRACE, self::BUCKET) - 1;
+		$lastBucket = (int) config::byKey('lastBucket', __CLASS__, 0);
+		if ($lastBucket <= 0) {
+			$lastBucket = $lastComplete - 12;
+		}
+		$first = max($lastBucket + 1, $lastComplete - self::BUCKET_CATCHUP + 1);
+		if ($first > $lastComplete) {
+			return;
+		}
+
+		// Lecture des tranches terminées, regroupées par source et par grandeur.
+		$values = array();
+		$keys = array();
+		foreach (self::getMap() as $cmd_id => $targets) {
+			for ($bucket = $first; $bucket <= $lastComplete; $bucket++) {
+				$key = self::bufferKey($cmd_id, $bucket);
+				$buffer = cache::byKey($key)->getValue(null);
+				if (!is_array($buffer)) {
+					continue;
+				}
+				$keys[] = $key;
+				foreach ($targets as $target) {
+					foreach ($buffer as $point) {
+						$values[$target['source_id']][$target['kind']][] = array($point[0], $point[1] * $target['factor']);
+					}
+				}
+			}
+		}
+
+		$rows = array();
+		$stats = array('rows' => 0, 'aberrant' => 0, 'reset' => 0);
+		foreach ($values as $source_id => $kinds) {
+			$source = electrackSource::byId($source_id);
+			if (!is_object($source)) {
+				continue;
+			}
+			foreach ($kinds as $kind => $points) {
+				foreach (self::filterPoints($source, $kind, $points) as $row) {
+					$rows[] = $row;
+					if ($row[4] == electrackSource::STATUS_ABERRANT) {
+						$stats['aberrant']++;
+					} elseif ($row[4] == electrackSource::STATUS_RESET) {
+						$stats['reset']++;
+					}
+				}
+			}
+		}
+		self::insertRaw($rows);
+		$stats['rows'] = count($rows);
+
+		foreach ($keys as $key) {
+			cache::delete($key);
+		}
+		config::save('lastBucket', $lastComplete, __CLASS__);
+		$stats['time'] = date('Y-m-d H:i:s');
+		$stats['duration'] = round(microtime(true) - $start, 3);
+		config::save('lastFlush', $stats, __CLASS__);
+		log::add(__CLASS__, 'debug', 'Enregistrement : ' . json_encode($stats));
+	}
+
+	/*
+	 * Normalise et qualifie les points d'une source (tri, dédoublonnage à la seconde,
+	 * inversion du signe, valeurs aberrantes, index qui recule).
+	 * Retourne des lignes [source_id, kind, datetime, value, status].
+	 */
+	public static function filterPoints($_source, $_kind, $_points) {
+		usort($_points, function ($a, $b) {
+			return $a[0] <=> $b[0];
+		});
+		$bySecond = array();
+		foreach ($_points as $point) {
+			$bySecond[(int) $point[0]] = $point[1]; // la dernière valeur de la seconde l'emporte
+		}
+		$maxPower = ($_source->getMax_power() !== null) ? (float) $_source->getMax_power() : (float) self::getParam('defaultMaxPower');
+		$name = $_source->getDisplayName();
+		$rows = array();
+
+		if ($_kind == 'P') {
+			$sign = ($_source->getInvert() == 1) ? -1 : 1;
+			foreach ($bySecond as $ts => $value) {
+				$value = $value * $sign;
+				$status = electrackSource::STATUS_OK;
+				if (abs($value) > $maxPower) {
+					$status = electrackSource::STATUS_ABERRANT;
+					log::add(__CLASS__, 'warning', $name . ' : ' . __('puissance aberrante ignorée', __FILE__) . ' (' . $value . ' W, ' . date('Y-m-d H:i:s', $ts) . ')');
+				}
+				$rows[] = array((int) $_source->getId(), 'P', date('Y-m-d H:i:s', $ts), $value, $status);
+			}
+			return $rows;
+		}
+
+		// Index : comparaison avec le dernier index valide connu.
+		$last = DB::Prepare('SELECT UNIX_TIMESTAMP(`datetime`) ts, `value` FROM electrack_raw
+			WHERE source_id=:source_id AND kind="E" AND status<>:aberrant ORDER BY `datetime` DESC LIMIT 1',
+			array('source_id' => $_source->getId(), 'aberrant' => electrackSource::STATUS_ABERRANT), DB::FETCH_TYPE_ROW);
+		$prevTs = is_array($last) ? (int) $last['ts'] : null;
+		$prevValue = is_array($last) ? (float) $last['value'] : null;
+		foreach ($bySecond as $ts => $value) {
+			$status = electrackSource::STATUS_OK;
+			if ($prevValue !== null && $ts > $prevTs) {
+				if ($value < $prevValue - 0.5) {
+					$status = electrackSource::STATUS_RESET;
+					log::add(__CLASS__, 'warning', $name . ' : ' . __('index en recul, remise à zéro ou changement de compteur', __FILE__) . ' (' . $prevValue . ' -> ' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
+				} elseif (($value - $prevValue) * 3600 / ($ts - $prevTs) > $maxPower) {
+					$status = electrackSource::STATUS_ABERRANT;
+					log::add(__CLASS__, 'warning', $name . ' : ' . __('saut d\'index aberrant ignoré', __FILE__) . ' (' . $prevValue . ' -> ' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
+				}
+			}
+			if ($status != electrackSource::STATUS_ABERRANT && ($prevTs === null || $ts > $prevTs)) {
+				$prevTs = $ts;
+				$prevValue = $value;
+			}
+			$rows[] = array((int) $_source->getId(), 'E', date('Y-m-d H:i:s', $ts), $value, $status);
+		}
+		return $rows;
+	}
+
+	/* Écriture des mesures brutes par lots. */
+	public static function insertRaw($_rows) {
+		foreach (array_chunk($_rows, 500) as $chunk) {
+			$sql = array();
+			$params = array();
+			foreach ($chunk as $i => $row) {
+				$sql[] = "(:s$i, :k$i, :d$i, :v$i, :t$i)";
+				$params["s$i"] = $row[0];
+				$params["k$i"] = $row[1];
+				$params["d$i"] = $row[2];
+				$params["v$i"] = $row[3];
+				$params["t$i"] = $row[4];
+			}
+			DB::Prepare('INSERT INTO electrack_raw (source_id, kind, `datetime`, `value`, status) VALUES ' . implode(',', $sql)
+				. ' ON DUPLICATE KEY UPDATE `value`=VALUES(`value`), status=VALUES(status)', $params, DB::FETCH_TYPE_ROW);
+		}
+	}
+
+	/* Purge des mesures brutes au-delà de la durée de conservation, par petits lots. */
+	public static function purge() {
+		$limit = date('Y-m-d H:i:s', strtotime('-' . (int) self::getParam('rawRetention') . ' days'));
+		for ($i = 0; $i < 200; $i++) {
+			DB::Prepare('DELETE FROM electrack_raw WHERE `datetime` < :limit LIMIT 5000', array('limit' => $limit), DB::FETCH_TYPE_ROW);
+			$left = DB::Prepare('SELECT 1 FROM electrack_raw WHERE `datetime` < :limit LIMIT 1', array('limit' => $limit), DB::FETCH_TYPE_ROW);
+			if (!is_array($left)) {
+				break;
+			}
+		}
+	}
+
+	/*     * ***********************Découverte*************************** */
+
+	/*
+	 * Liste les équipements Jeedom qui portent des commandes de puissance ou d'énergie.
+	 * Un équipement = une source proposée, avec ses commandes de puissance et d'index.
+	 */
+	public static function discover() {
+		$generic = '"' . implode('","', array_keys(self::GENERIC_TYPES)) . '"';
+		$units = '"' . implode('","', array_keys(self::UNITS)) . '"';
+		$sql = 'SELECT c.id, c.name, c.unite, c.generic_type, c.eqLogic_id, c.configuration
+			FROM cmd c JOIN eqLogic e ON e.id=c.eqLogic_id
+			WHERE c.type="info" AND c.subType="numeric"
+			AND (c.generic_type IN (' . $generic . ') OR LOWER(TRIM(c.unite)) IN (' . $units . '))
+			ORDER BY e.name, c.name';
+		$used = array();
+		foreach (electrackSource::all() as $source) {
+			foreach (array($source->getEnergy_cmd_id(), $source->getPower_cmd_id()) as $cmd_id) {
+				if ($cmd_id !== null) {
+					$used[$cmd_id] = true;
+				}
+			}
+		}
+		$result = array();
+		foreach (DB::Prepare($sql, array(), DB::FETCH_TYPE_ALL) as $row) {
+			$unit = strtolower(trim((string) $row['unite']));
+			if (isset(self::UNITS[$unit])) {
+				$kind = self::UNITS[$unit];
+			} elseif ($unit == '' && isset(self::GENERIC_TYPES[$row['generic_type']])) {
+				$kind = self::GENERIC_TYPES[$row['generic_type']];
+			} else {
+				continue; // ampères ou unité incompatible
+			}
+			$eqLogic_id = $row['eqLogic_id'];
+			if (!isset($result[$eqLogic_id])) {
+				$eqLogic = eqLogic::byId($eqLogic_id);
+				if (!is_object($eqLogic)) {
+					continue;
+				}
+				$result[$eqLogic_id] = array(
+					'eqLogic_id' => $eqLogic_id,
+					'name' => $eqLogic->getHumanName(),
+					'plugin' => $eqLogic->getEqType_name(),
+					'isEnable' => $eqLogic->getIsEnable(),
+					'derived' => in_array($eqLogic->getEqType_name(), self::DERIVED_PLUGINS),
+					'P' => array(),
+					'E' => array(),
+					'role' => 'consumption',
+				);
+			}
+			// Commande calculée à partir d'autres commandes (ex. virtuel) : déjà un agrégat.
+			$configuration = json_decode((string) $row['configuration'], true);
+			$calculated = is_array($configuration) && isset($configuration['calcul']) && strpos((string) $configuration['calcul'], '#') !== false;
+			$result[$eqLogic_id][$kind][] = array(
+				'id' => $row['id'],
+				'calculated' => $calculated,
+				'name' => $row['name'],
+				'unit' => $row['unite'],
+				'generic_type' => $row['generic_type'],
+				'apparent' => ($unit == 'va'),
+				'used' => isset($used[$row['id']]),
+			);
+			if (in_array($row['generic_type'], array('PRODUCTION', 'DAILY_PRODUCTION'))) {
+				$result[$eqLogic_id]['role'] = 'production';
+			}
+		}
+		// Les commandes typées passent en tête (choix par défaut).
+		foreach ($result as &$item) {
+			foreach (array('P', 'E') as $kind) {
+				usort($item[$kind], function ($a, $b) {
+					return ((int) ($b['generic_type'] != '')) <=> ((int) ($a['generic_type'] != ''));
+				});
+			}
+			$item['used'] = false;
+			$allCalculated = true;
+			foreach (array_merge($item['P'], $item['E']) as $cmd) {
+				$item['used'] = $item['used'] || $cmd['used'];
+				$allCalculated = $allCalculated && $cmd['calculated'];
+			}
+			$item['derived'] = $item['derived'] || $allCalculated;
+		}
+		unset($item);
+		usort($result, function ($a, $b) {
+			return strnatcasecmp($a['name'], $b['name']);
+		});
+		return $result;
+	}
+
+	/*     * ***********************Santé*************************** */
+
+	public static function health($_eqLogic_id = null) {
+		$muteDelay = (int) self::getParam('muteDelay');
+		$sources = ($_eqLogic_id === null) ? electrackSource::all() : electrackSource::byEqLogicId($_eqLogic_id);
+		$result = array('sources' => array(), 'cron' => array());
+		foreach ($sources as $source) {
+			$item = array(
+				'id' => $source->getId(),
+				'name' => $source->getDisplayName(),
+				'role' => $source->getRole(),
+				'isEnable' => $source->getIsEnable(),
+				'kinds' => array(),
+			);
+			foreach (array('P', 'E') as $kind) {
+				$cmd_id = ($kind == 'E') ? $source->getEnergy_cmd_id() : $source->getPower_cmd_id();
+				if ($cmd_id === null) {
+					continue;
+				}
+				$cmd = cmd::byId($cmd_id);
+				$info = array('cmd_id' => $cmd_id, 'exists' => is_object($cmd));
+				if (is_object($cmd)) {
+					$info['cmd'] = $cmd->getHumanName();
+					$info['unit'] = $cmd->getUnite();
+					$info['value'] = $cmd->execCmd();
+					$info['collectDate'] = $cmd->getCollectDate();
+					$age = time() - strtotime($cmd->getCollectDate());
+					$info['mute'] = ($cmd->getCollectDate() == '' || $age > $muteDelay);
+				}
+				$last = DB::Prepare('SELECT `datetime`, `value`, status FROM electrack_raw WHERE source_id=:id AND kind=:kind ORDER BY `datetime` DESC LIMIT 1',
+					array('id' => $source->getId(), 'kind' => $kind), DB::FETCH_TYPE_ROW);
+				$info['lastRaw'] = is_array($last) ? $last : null;
+				$info['anomalies24h'] = (int) DB::Prepare('SELECT COUNT(*) n FROM electrack_raw WHERE source_id=:id AND kind=:kind AND status<>0 AND `datetime` > NOW() - INTERVAL 1 DAY',
+					array('id' => $source->getId(), 'kind' => $kind), DB::FETCH_TYPE_ROW)['n'];
+				$item['kinds'][$kind] = $info;
+			}
+			$result['sources'][] = $item;
+		}
+		$lastFlush = config::byKey('lastFlush', __CLASS__, null);
+		$result['cron'] = array(
+			'lastFlush' => is_array($lastFlush) ? $lastFlush : null,
+			'late' => !is_array($lastFlush) || (time() - strtotime($lastFlush['time'])) > 3 * self::BUCKET,
+		);
+		return $result;
+	}
+
+	/*     * *********************Méthodes d'instance************************* */
+
+	public function preRemove() {
+		$sources = electrackSource::byEqLogicId($this->getId());
+		foreach ($sources as $source) {
+			DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $source->getId()), DB::FETCH_TYPE_ROW);
+		}
+		DB::Prepare('DELETE FROM electrack_source WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+	}
+
+	public function postRemove() {
+		self::updateListener();
+	}
+
+	public function postSave() {
+		// L'activation ou la désactivation du compteur change les sources écoutées.
+		self::updateListener();
+	}
 }
 
 class electrackCmd extends cmd {
 
-  public function execute($_options = array()) {
-  }
+	public function execute($_options = array()) {
+	}
 }

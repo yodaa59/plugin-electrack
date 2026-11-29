@@ -17,7 +17,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<div class="cursor eqLogicAction logoPrimary" data-action="add">
 				<i class="fas fa-plus-circle"></i>
 				<br>
-				<span>{{Ajouter}}</span>
+				<span>{{Ajouter un compteur}}</span>
 			</div>
 			<div class="cursor eqLogicAction logoSecondary" data-action="gotoPluginConf">
 				<i class="fas fa-wrench"></i>
@@ -25,10 +25,10 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<span>{{Configuration}}</span>
 			</div>
 		</div>
-		<legend><i class="fas fa-table"></i> {{Mes équipements}}</legend>
+		<legend><i class="fas fa-table"></i> {{Mes compteurs}}</legend>
 		<?php
 		if (count($eqLogics) == 0) {
-			echo '<br><div class="text-center" style="font-size:1.2em;font-weight:bold;">{{Aucun équipement trouvé, cliquer sur "Ajouter" pour commencer}}</div>';
+			echo '<br><div class="text-center" style="font-size:1.2em;font-weight:bold;">{{Aucun compteur pour l\'instant, cliquez sur « Ajouter un compteur » pour commencer}}</div>';
 		} else {
 			// Champ de recherche
 			echo '<div class="input-group" style="margin:5px;">';
@@ -73,6 +73,8 @@ $eqLogics = eqLogic::byType($plugin->getId());
 		<ul class="nav nav-tabs" role="tablist">
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
 			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
+			<li role="presentation"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-plug"></i> {{Sources}}</a></li>
+			<li role="presentation"><a href="#healthtab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackHealthTab"><i class="fas fa-heartbeat"></i> {{Santé}}</a></li>
 			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 		</ul>
 		<div class="tab-content">
@@ -142,6 +144,89 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					</fieldset>
 				</form>
 			</div><!-- /.tabpanel #eqlogictab-->
+
+			<!-- Onglet des sources de mesure -->
+			<div role="tabpanel" class="tab-pane" id="sourcestab">
+				<div class="alert alert-info electrackNeedSave" style="display:none;margin-top:10px;">{{Sauvegardez d'abord le compteur pour pouvoir lui ajouter des sources.}}</div>
+				<div class="electrackSources">
+					<div style="margin:10px 0;">
+						<a class="btn btn-primary btn-sm" id="bt_electrackDiscover"><i class="fas fa-search"></i> {{Rechercher mes appareils}}</a>
+						<a class="btn btn-default btn-sm" id="bt_electrackAddSource"><i class="fas fa-plus-circle"></i> {{Ajouter une source à la main}}</a>
+						<span class="help-block" style="display:inline;margin-left:10px;">{{Une source est un appareil qui mesure l'électricité : compteur, prise connectée, pince, onduleur…}}</span>
+					</div>
+
+					<!-- Découverte -->
+					<div id="div_electrackDiscover" class="panel panel-primary" style="display:none;">
+						<div class="panel-heading">
+							<h3 class="panel-title"><i class="fas fa-search"></i> {{Appareils trouvés dans Jeedom}}</h3>
+						</div>
+						<div class="panel-body">
+							<div style="margin-bottom:8px;">
+								<input class="form-control input-sm" id="in_electrackDiscoverFilter" placeholder="{{Filtrer par nom}}" style="width:250px;display:inline-block;">
+								<label class="checkbox-inline" style="margin-left:15px;"><input type="checkbox" id="cb_electrackShowAll">{{Afficher aussi les appareils désactivés et les calculs d'autres plugins}}
+									<sup><i class="fas fa-question-circle tooltips" title="{{Les commandes déjà calculées par d'autres plugins (Suivi Conso, Énergie, virtuels calculés…) sont masquées : les ajouter compterait deux fois la même énergie.}}"></i></sup>
+								</label>
+							</div>
+							<div class="table-responsive" style="max-height:400px;overflow:auto;">
+								<table class="table table-condensed table-bordered" id="table_electrackDiscover">
+									<thead>
+										<tr>
+											<th style="width:30px;"></th>
+											<th>{{Appareil}}</th>
+											<th>{{Puissance (W)}}</th>
+											<th>{{Index (kWh)}}</th>
+											<th>{{Ce que c'est}}</th>
+										</tr>
+									</thead>
+									<tbody></tbody>
+								</table>
+							</div>
+							<a class="btn btn-success btn-sm" id="bt_electrackDiscoverAdd"><i class="fas fa-check"></i> {{Ajouter la sélection}}</a>
+							<a class="btn btn-default btn-sm" id="bt_electrackDiscoverClose"><i class="fas fa-times"></i> {{Fermer}}</a>
+						</div>
+					</div>
+
+					<!-- Sources du compteur -->
+					<div class="table-responsive">
+						<table id="table_electrackSources" class="table table-bordered table-condensed">
+							<thead>
+								<tr>
+									<th style="min-width:160px;">{{Nom}}</th>
+									<th style="min-width:200px;">{{Ce que c'est}}</th>
+									<th style="min-width:220px;">{{Puissance}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande en W ou kW. Facultative si un index est renseigné.}}"></i></sup></th>
+									<th style="min-width:220px;">{{Index}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande d'énergie cumulée en Wh ou kWh (ex. index du Linky). Plus fiable que la puissance : rien n'est perdu après une coupure.}}"></i></sup></th>
+									<th style="min-width:140px;">{{Branché sur}} <sup><i class="fas fa-question-circle tooltips" title="{{À renseigner seulement si cet appareil est déjà mesuré par une autre source (ex. une prise sur un circuit mesuré par une pince). Sinon, il est rangé sous le compteur général.}}"></i></sup></th>
+									<th style="min-width:150px;">{{Options}}</th>
+									<th style="width:40px;"></th>
+								</tr>
+							</thead>
+							<tbody></tbody>
+						</table>
+					</div>
+				</div>
+			</div><!-- /.tabpanel #sourcestab-->
+
+			<!-- Onglet santé -->
+			<div role="tabpanel" class="tab-pane" id="healthtab">
+				<div style="margin:10px 0;">
+					<a class="btn btn-default btn-sm" id="bt_electrackHealthRefresh"><i class="fas fa-sync"></i> {{Actualiser}}</a>
+					<span id="span_electrackCron" style="margin-left:10px;"></span>
+				</div>
+				<div class="table-responsive">
+					<table id="table_electrackHealth" class="table table-bordered table-condensed">
+						<thead>
+							<tr>
+								<th>{{Source}}</th>
+								<th>{{Mesure}}</th>
+								<th>{{Dernière valeur reçue}}</th>
+								<th>{{Dernière valeur enregistrée}}</th>
+								<th>{{Anomalies (24 h)}} <sup><i class="fas fa-question-circle tooltips" title="{{Valeurs écartées car impossibles, ou index qui recule (remise à zéro, changement de compteur). Le détail est dans le log du plugin.}}"></i></sup></th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</div>
+			</div><!-- /.tabpanel #healthtab-->
 
 			<!-- Onglet des commandes de l'équipement -->
 			<div role="tabpanel" class="tab-pane" id="commandtab">

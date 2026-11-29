@@ -85,3 +85,307 @@ function addCmdToTable(_cmd) {
     }
   })
 }
+
+/* ************************************************************************
+ * Sources et santé du compteur
+ * ************************************************************************/
+
+var electrack = {
+  roles: {},
+  discovered: [],
+  ajax: function(_action, _data, _success, _async) {
+    _data = _data || {}
+    _data.action = _action
+    domUtils.ajax({
+      type: 'POST',
+      url: 'plugins/electrack/core/ajax/electrack.ajax.php',
+      data: _data,
+      dataType: 'json',
+      async: (_async !== false),
+      global: false,
+      error: function(error) {
+        jeedomUtils.showAlert({ message: error.message, level: 'danger' })
+      },
+      success: function(data) {
+        if (data.state != 'ok') {
+          jeedomUtils.showAlert({ message: data.result, level: 'danger' })
+          return
+        }
+        if (typeof _success === 'function') {
+          _success(data.result)
+        }
+      }
+    })
+  },
+  eqLogicId: function() {
+    return document.querySelector('.eqLogicAttr[data-l1key="id"]').value
+  },
+  escape: function(_text) {
+    let div = document.createElement('div')
+    div.textContent = (_text === null || _text === undefined) ? '' : _text
+    return div.innerHTML
+  },
+  roleOptions: function() {
+    let html = ''
+    for (let key in electrack.roles) {
+      html += '<option value="' + key + '">' + electrack.escape(electrack.roles[key].name) + '</option>'
+    }
+    return html
+  }
+}
+
+/* Appelé par le core à l'ouverture d'un compteur */
+function printEqLogic(_eqLogic) {
+  document.querySelector('#table_electrackSources tbody').innerHTML = ''
+  document.querySelector('#table_electrackHealth tbody').innerHTML = ''
+  document.getElementById('div_electrackDiscover').style.display = 'none'
+  const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
+  document.querySelector('.electrackNeedSave').style.display = isNew ? '' : 'none'
+  document.querySelector('.electrackSources').style.display = isNew ? 'none' : ''
+  if (isNew) {
+    return
+  }
+  electrackLoadSources()
+}
+
+/* Appelé par le core à la sauvegarde : enregistre aussi les sources */
+function saveEqLogic(_eqLogic) {
+  if (_eqLogic.id == undefined || _eqLogic.id == '') {
+    return _eqLogic
+  }
+  let sources = []
+  document.querySelectorAll('#table_electrackSources tbody tr.electrackSource').forEach(function(tr) {
+    sources.push(tr.getJeeValues('.sourceAttr')[0])
+  })
+  electrack.ajax('saveSources', { eqLogic_id: _eqLogic.id, sources: JSON.stringify(sources) }, null, false)
+  return _eqLogic
+}
+
+function electrackLoadSources() {
+  electrack.ajax('getSources', { eqLogic_id: electrack.eqLogicId() }, function(result) {
+    electrack.roles = result.roles
+    let tbody = document.querySelector('#table_electrackSources tbody')
+    tbody.innerHTML = ''
+    result.sources.forEach(function(source) {
+      electrackAddSourceRow(source, result.sources)
+    })
+    jeeFrontEnd.modifyWithoutSave = false
+  })
+}
+
+function electrackParentOptions(_sources, _self_id) {
+  let html = '<option value="">{{Compteur général}}</option>'
+  _sources.forEach(function(source) {
+    if (source.id && source.id != _self_id && source.role == 'consumption') {
+      html += '<option value="' + source.id + '">' + electrack.escape(source.displayName) + '</option>'
+    }
+  })
+  return html
+}
+
+function electrackAddSourceRow(_source, _sources) {
+  _source = _source || { role: 'consumption', isEnable: 1, invert: 0 }
+  let tr = document.createElement('tr')
+  tr.classList.add('electrackSource')
+  let html = '<td>'
+  html += '<input class="sourceAttr" data-l1key="id" style="display:none;">'
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="name" placeholder="' + electrack.escape(_source.displayName || '{{Nom de l\'appareil}}') + '">'
+  html += '</td>'
+  html += '<td><select class="sourceAttr form-control input-sm" data-l1key="role">' + electrack.roleOptions() + '</select></td>'
+  for (const kind of ['power', 'energy']) {
+    html += '<td><div class="input-group">'
+    html += '<input class="sourceAttr form-control input-sm roundedLeft" data-l1key="' + kind + '_cmd_id" placeholder="{{Aucune}}">'
+    html += '<span class="input-group-btn"><a class="btn btn-default btn-sm roundedRight bt_electrackSelectCmd" data-kind="' + kind + '" title="{{Choisir une commande}}"><i class="fas fa-list-alt"></i></a></span>'
+    html += '</div></td>'
+  }
+  html += '<td><select class="sourceAttr form-control input-sm" data-l1key="parent_id">' + electrackParentOptions(_sources || [], _source.id) + '</select></td>'
+  html += '<td>'
+  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="isEnable">{{Active}}</label> '
+  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="invert">{{Inverser le signe}} <sup><i class="fas fa-question-circle tooltips" title="{{À cocher si l\'appareil compte en négatif ce qui devrait être positif (pince montée à l\'envers, onduleur…).}}"></i></sup></label>'
+  html += '<div style="margin-top:4px;">'
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_power" placeholder="{{Puissance max (W)}}" title="{{Au-delà, une valeur est considérée comme impossible et écartée. Vide = 36 000 W.}}" style="width:48%;display:inline-block;"> '
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_gap" placeholder="{{Trou max (s)}}" title="{{Durée maximale pendant laquelle une puissance sans nouvelle valeur est prolongée. Vide = valeur par défaut.}}" style="width:48%;display:inline-block;">'
+  html += '</div>'
+  html += '</td>'
+  html += '<td><i class="fas fa-minus-circle cursor bt_electrackRemoveSource" title="{{Retirer cette source}}" style="color:var(--al-danger-color);"></i></td>'
+  tr.innerHTML = html
+  document.querySelector('#table_electrackSources tbody').appendChild(tr)
+  let values = Object.assign({}, _source)
+  values.energy_cmd_id = _source.energy_cmd || _source.energy_cmd_id || ''
+  values.power_cmd_id = _source.power_cmd || _source.power_cmd_id || ''
+  values.parent_id = _source.parent_id || ''
+  tr.setJeeValues(values, '.sourceAttr')
+  jeeFrontEnd.modifyWithoutSave = true
+}
+
+/* Événements de l'onglet Sources */
+document.getElementById('sourcestab').addEventListener('click', function(event) {
+  let target
+  if (target = event.target.closest('#bt_electrackAddSource')) {
+    electrackAddSourceRow(null, [])
+    return
+  }
+  if (target = event.target.closest('.bt_electrackSelectCmd')) {
+    let input = target.closest('.input-group').querySelector('input')
+    jeedom.cmd.getSelectModal({ cmd: { type: 'info', subType: 'numeric' } }, function(result) {
+      input.value = result.human
+      jeeFrontEnd.modifyWithoutSave = true
+    })
+    return
+  }
+  if (target = event.target.closest('.bt_electrackRemoveSource')) {
+    let tr = target.closest('tr')
+    let id = tr.querySelector('.sourceAttr[data-l1key="id"]').value
+    if (id == '') {
+      tr.remove()
+      return
+    }
+    jeeDialog.confirm('{{Retirer cette source ? Ses mesures enregistrées seront supprimées.}}', function(result) {
+      if (result) {
+        electrack.ajax('removeSource', { id: id }, function() {
+          tr.remove()
+        })
+      }
+    })
+    return
+  }
+  if (target = event.target.closest('#bt_electrackDiscover')) {
+    electrack.ajax('discover', {}, function(result) {
+      electrack.discovered = result
+      electrackRenderDiscover()
+      document.getElementById('div_electrackDiscover').style.display = ''
+    })
+    return
+  }
+  if (target = event.target.closest('#bt_electrackDiscoverClose')) {
+    document.getElementById('div_electrackDiscover').style.display = 'none'
+    return
+  }
+  if (target = event.target.closest('#bt_electrackDiscoverAdd')) {
+    electrackAddDiscovered()
+    return
+  }
+})
+
+document.getElementById('in_electrackDiscoverFilter').addEventListener('input', electrackRenderDiscover)
+document.getElementById('cb_electrackShowAll').addEventListener('change', electrackRenderDiscover)
+
+function electrackCmdSelect(_cmds, _kind) {
+  if (_cmds.length == 0) {
+    return '<span class="text-muted">-</span>'
+  }
+  let html = '<select class="form-control input-sm electrackDiscoverCmd" data-kind="' + _kind + '">'
+  html += '<option value="">{{Ne pas utiliser}}</option>'
+  _cmds.forEach(function(cmd, index) {
+    let label = cmd.name + ' (' + (cmd.unit || '?') + ')'
+    if (cmd.apparent) {
+      label += ' - {{puissance apparente}}'
+    }
+    if (cmd.used) {
+      label += ' - {{déjà utilisée}}'
+    }
+    html += '<option value="' + cmd.id + '"' + ((index == 0 && !cmd.used) ? ' selected' : '') + '>' + electrack.escape(label) + '</option>'
+  })
+  return html + '</select>'
+}
+
+function electrackRenderDiscover() {
+  let filter = document.getElementById('in_electrackDiscoverFilter').value.toLowerCase()
+  let showAll = document.getElementById('cb_electrackShowAll').checked
+  let tbody = document.querySelector('#table_electrackDiscover tbody')
+  let html = ''
+  electrack.discovered.forEach(function(item, index) {
+    if (!showAll && (item.derived || item.isEnable != 1)) {
+      return
+    }
+    if (filter != '' && item.name.toLowerCase().indexOf(filter) < 0) {
+      return
+    }
+    let notes = []
+    if (item.used) notes.push('{{déjà suivi}}')
+    if (item.derived) notes.push('{{calcul d\'un autre plugin}}')
+    if (item.isEnable != 1) notes.push('{{désactivé}}')
+    if (item.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : approximation de la puissance réelle}}')
+    html += '<tr data-index="' + index + '">'
+    html += '<td><input type="checkbox" class="electrackDiscoverCheck"></td>'
+    html += '<td>' + electrack.escape(item.name) + ' <span class="label label-default">' + electrack.escape(item.plugin) + '</span>'
+    if (notes.length > 0) html += '<br><small class="text-muted">' + notes.join(', ') + '</small>'
+    html += '</td>'
+    html += '<td>' + electrackCmdSelect(item.P, 'P') + '</td>'
+    html += '<td>' + electrackCmdSelect(item.E, 'E') + '</td>'
+    html += '<td><select class="form-control input-sm electrackDiscoverRole">' + electrack.roleOptions() + '</select></td>'
+    html += '</tr>'
+  })
+  tbody.innerHTML = (html == '') ? '<tr><td colspan="5" class="text-center">{{Aucun appareil trouvé}}</td></tr>' : html
+  tbody.querySelectorAll('tr[data-index]').forEach(function(tr) {
+    tr.querySelector('.electrackDiscoverRole').value = electrack.discovered[tr.getAttribute('data-index')].role
+  })
+}
+
+function electrackAddDiscovered() {
+  let added = 0
+  document.querySelectorAll('#table_electrackDiscover tbody tr[data-index]').forEach(function(tr) {
+    if (!tr.querySelector('.electrackDiscoverCheck').checked) {
+      return
+    }
+    let source = { role: tr.querySelector('.electrackDiscoverRole').value, isEnable: 1, invert: 0 }
+    tr.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
+      if (select.value != '') {
+        source[(select.getAttribute('data-kind') == 'P') ? 'power_cmd_id' : 'energy_cmd_id'] = '#' + select.value + '#'
+      }
+    })
+    if (!source.power_cmd_id && !source.energy_cmd_id) {
+      return
+    }
+    source.displayName = electrack.discovered[tr.getAttribute('data-index')].name
+    electrackAddSourceRow(source, [])
+    added++
+  })
+  if (added == 0) {
+    jeedomUtils.showAlert({ message: '{{Cochez au moins un appareil avec une commande choisie.}}', level: 'warning' })
+    return
+  }
+  document.getElementById('div_electrackDiscover').style.display = 'none'
+  jeedomUtils.showAlert({ message: added + ' {{source(s) ajoutée(s). Pensez à sauvegarder.}}', level: 'success' })
+}
+
+/* Onglet Santé */
+document.getElementById('bt_electrackHealthTab').addEventListener('click', electrackLoadHealth)
+document.getElementById('bt_electrackHealthRefresh').addEventListener('click', electrackLoadHealth)
+
+function electrackLoadHealth() {
+  electrack.ajax('health', { eqLogic_id: electrack.eqLogicId() }, function(result) {
+    let cron = result.cron
+    let span = document.getElementById('span_electrackCron')
+    if (cron.lastFlush == null) {
+      span.innerHTML = '<span class="label label-warning">{{Aucun enregistrement pour l\'instant (toutes les 5 minutes)}}</span>'
+    } else {
+      span.innerHTML = '<span class="label label-' + (cron.late ? 'danger' : 'success') + '">{{Dernier enregistrement}} : ' + cron.lastFlush.time + '</span> '
+        + '<small class="text-muted">' + cron.lastFlush.rows + ' {{mesures en}} ' + cron.lastFlush.duration + ' s</small>'
+    }
+    let html = ''
+    result.sources.forEach(function(source) {
+      for (const kind in source.kinds) {
+        let info = source.kinds[kind]
+        html += '<tr>'
+        html += '<td>' + electrack.escape(source.name) + (source.isEnable == 1 ? '' : ' <span class="label label-default">{{inactive}}</span>') + '</td>'
+        html += '<td>' + (kind == 'P' ? '{{Puissance}}' : '{{Index}}') + '</td>'
+        if (!info.exists) {
+          html += '<td colspan="3"><span class="label label-danger">{{Commande supprimée}} (#' + info.cmd_id + ')</span></td>'
+        } else {
+          html += '<td>' + electrack.escape(info.value) + ' ' + electrack.escape(info.unit) + ' <small class="text-muted">' + electrack.escape(info.collectDate) + '</small>'
+          if (info.mute) html += ' <span class="label label-warning">{{muette}}</span>'
+          html += '</td>'
+          if (info.lastRaw) {
+            html += '<td>' + electrack.escape(info.lastRaw.value) + (kind == 'P' ? ' W' : ' Wh') + ' <small class="text-muted">' + electrack.escape(info.lastRaw.datetime) + '</small></td>'
+          } else {
+            html += '<td><span class="text-muted">{{pas encore}}</span></td>'
+          }
+          html += '<td>' + (info.anomalies24h > 0 ? '<span class="label label-warning">' + info.anomalies24h + '</span>' : '0') + '</td>'
+        }
+        html += '</tr>'
+      }
+    })
+    document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="5" class="text-center">{{Aucune source}}</td></tr>' : html
+  })
+}

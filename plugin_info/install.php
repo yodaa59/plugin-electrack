@@ -16,15 +16,21 @@
  */
 
 require_once dirname(__FILE__) . '/../../../core/php/core.inc.php';
+require_once dirname(__FILE__) . '/../core/class/electrack.class.php';
 
 // Fonction exécutée automatiquement après l'installation du plugin
 function electrack_install() {
+  electrack::migrate();
+  electrack::updateListener();
 }
 
 // Fonction exécutée automatiquement après la mise à jour du plugin
 function electrack_update() {
+  electrack::migrate();
+  electrack::updateListener();
 }
 
 // Fonction exécutée automatiquement après la suppression du plugin
 function electrack_remove() {
+  electrack::uninstall();
 }
