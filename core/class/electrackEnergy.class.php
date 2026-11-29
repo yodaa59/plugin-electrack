@@ -304,11 +304,33 @@ class electrackEnergy {
 			'from' => $_from,
 			'to' => $_to,
 			'name' => $_eqLogic->getName(),
+			'indicators' => self::indicators($balance, $consumption),
 			'balance' => $balance,
 			'consumption' => $consumption,
 			'measured' => $sumRoots,
 			'unmeasured' => ($consumption === null || count($roots) == 0) ? null : $consumption - $sumRoots,
 			'children' => $roots,
+		);
+	}
+
+	/*
+	 * Indicateurs de production : null si le compteur n'a pas de production.
+	 * Autoconsommation = (Production − Injection) / Production ;
+	 * Autoproduction = (Production − Injection) / Conso.
+	 */
+	public static function indicators($_balance, $_consumption) {
+		if ($_balance['production'] === null) {
+			return null;
+		}
+		$production = (float) $_balance['production'];
+		$export = (float) ($_balance['grid_export'] ?? 0);
+		$self = max(0, $production - $export);
+		return array(
+			'production' => $production,
+			'export' => $export,
+			'selfConsumed' => $self,
+			'autoconsumption' => ($production > 0) ? min(100, round($self / $production * 100, 1)) : null,
+			'selfsufficiency' => ($_consumption !== null && $_consumption > 0) ? min(100, round($self / $_consumption * 100, 1)) : null,
 		);
 	}
 

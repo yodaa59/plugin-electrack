@@ -94,6 +94,7 @@ try {
             }
         }
         DB::commit();
+        electrackLevel::ensureCommands($meter);
         } catch (Throwable $e) {
             DB::rollBack();
             electrack::updateListener();

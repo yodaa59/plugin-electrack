@@ -433,6 +433,13 @@ function electrackLoadEnergy() {
         balance += '<span class="label label-default" style="font-size:1em;margin-right:8px;">' + labels[flow] + ' : ' + electrackKwh(tree.balance[flow]) + '</span>'
       }
     }
+    let ind = tree.indicators
+    if (ind) {
+      balance += '<div style="margin-top:8px;">'
+      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma production consommée sur place}}">{{Autoconsommation}} : ' + (ind.autoconsumption === null ? '-' : ind.autoconsumption + ' %') + '</span>'
+      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma consommation que je produis moi-même}}">{{Autoproduction}} : ' + (ind.selfsufficiency === null ? '-' : ind.selfsufficiency + ' %') + '</span>'
+      balance += '</div>'
+    }
     document.getElementById('div_electrackBalance').innerHTML = (balance == '') ? '' : '<div style="margin-bottom:10px;">' + balance + '</div>'
 
     let total = (tree.consumption !== null) ? tree.consumption : tree.measured

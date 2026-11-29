@@ -53,7 +53,27 @@ class electrackLevel {
 		'energy_month' => array('Énergie du mois', 'kWh', false),
 		'energy_year' => array('Énergie de l\'année', 'kWh', false),
 		'unmeasured_day' => array('Non mesuré du jour', 'kWh', true),
+		'production_day' => array('Production du jour', 'kWh', 'production'),
+		'export_day' => array('Injection du jour', 'kWh', 'production'),
+		'autoconsumption_day' => array('Autoconsommation du jour', '%', 'production'),
+		'selfsufficiency_day' => array('Autoproduction du jour', '%', 'production'),
+		'battery_charge_day' => array('Charge batterie du jour', 'kWh', 'battery'),
+		'battery_discharge_day' => array('Décharge batterie du jour', 'kWh', 'battery'),
 	);
+
+	/* Ce que possède un compteur : production, batterie. */
+	public static function meterFeatures($_eqLogic) {
+		$features = array('production' => false, 'battery' => false);
+		foreach (electrackSource::byEqLogicId($_eqLogic->getId()) as $source) {
+			if ($source->getRole() == 'production') {
+				$features['production'] = true;
+			}
+			if (in_array($source->getRole(), array('battery', 'battery_charge', 'battery_discharge'))) {
+				$features['battery'] = true;
+			}
+		}
+		return $features;
+	}
 
 	/*     * ***********************Types et groupes*************************** */
 
@@ -401,9 +421,16 @@ class electrackLevel {
 	/* Crée les commandes info du dashboard d'un équipement electrack. */
 	public static function ensureCommands($_eqLogic) {
 		$isMeter = ($_eqLogic->getConfiguration('level') == '');
+		$features = $isMeter ? self::meterFeatures($_eqLogic) : array();
 		$order = 0;
 		foreach (self::COMMANDS as $logicalId => $def) {
-			if ($def[2] && !$isMeter) {
+			// true = compteurs seulement ; 'production' / 'battery' = compteurs qui en ont.
+			$wanted = ($def[2] === false) || ($def[2] === true && $isMeter) || (is_string($def[2]) && !empty($features[$def[2]]));
+			if (!$wanted) {
+				$cmd = $_eqLogic->getCmd('info', $logicalId);
+				if (is_object($cmd)) {
+					$cmd->remove();
+				}
 				continue;
 			}
 			$cmd = $_eqLogic->getCmd('info', $logicalId);
@@ -417,7 +444,7 @@ class electrackLevel {
 				$cmd->setUnite($def[1]);
 				$cmd->setIsHistorized(1);
 				$cmd->setOrder($order);
-				$cmd->setConfiguration('historizeRound', ($def[1] == 'W') ? 0 : 3);
+				$cmd->setConfiguration('historizeRound', ($def[1] == 'kWh') ? 3 : (($def[1] == '%') ? 1 : 0));
 				if ($logicalId == 'power') {
 					$cmd->setGeneric_type('POWER');
 				} elseif ($logicalId == 'energy_day') {
@@ -503,6 +530,16 @@ class electrackLevel {
 					$eqLogic->checkAndUpdateCmd($logicalId, round($value / 1000, 3));
 					if ($logicalId == 'energy_day') {
 						$eqLogic->checkAndUpdateCmd('unmeasured_day', round(($tree['unmeasured'] ?? 0) / 1000, 3));
+						if ($tree['indicators'] !== null) {
+							$eqLogic->checkAndUpdateCmd('production_day', round($tree['indicators']['production'] / 1000, 3));
+							$eqLogic->checkAndUpdateCmd('export_day', round($tree['indicators']['export'] / 1000, 3));
+							$eqLogic->checkAndUpdateCmd('autoconsumption_day', $tree['indicators']['autoconsumption'] ?? 0);
+							$eqLogic->checkAndUpdateCmd('selfsufficiency_day', $tree['indicators']['selfsufficiency'] ?? 0);
+						}
+						if ($tree['balance']['battery_charge'] !== null || $tree['balance']['battery_discharge'] !== null) {
+							$eqLogic->checkAndUpdateCmd('battery_charge_day', round(($tree['balance']['battery_charge'] ?? 0) / 1000, 3));
+							$eqLogic->checkAndUpdateCmd('battery_discharge_day', round(($tree['balance']['battery_discharge'] ?? 0) / 1000, 3));
+						}
 					}
 					continue;
 				}
