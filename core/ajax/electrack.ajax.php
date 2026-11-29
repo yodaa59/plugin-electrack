@@ -203,6 +203,15 @@ try {
         ajax::success(electrackPanel::data($meter, init('type', 'day'), init('date', date('Y-m-d'))));
     }
 
+    if (init('action') == 'importHistory') {
+        $source = electrackSource::byId(init('id'));
+        if (!is_object($source)) {
+            throw new Exception(__('Source introuvable', __FILE__));
+        }
+        electrackHistory::start($source);
+        ajax::success();
+    }
+
     if (init('action') == 'health') {
         ajax::success(electrack::health(($eqLogic_id === '') ? null : $eqLogic_id));
     }

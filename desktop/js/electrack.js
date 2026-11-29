@@ -386,7 +386,7 @@ function electrackLoadHealth() {
         html += '<td>' + electrack.escape(source.name) + (source.isEnable == 1 ? '' : ' <span class="label label-default">{{inactive}}</span>') + '</td>'
         html += '<td>' + (kind == 'P' ? '{{Puissance}}' : '{{Index}}') + '</td>'
         if (!info.exists) {
-          html += '<td colspan="3"><span class="label label-danger">{{Commande supprimée}} (#' + info.cmd_id + ')</span></td>'
+          html += '<td colspan="4"><span class="label label-danger">{{Commande supprimée}} (#' + info.cmd_id + ')</span></td>'
         } else {
           html += '<td>' + electrack.escape(info.value) + ' ' + electrack.escape(info.unit) + ' <small class="text-muted">' + electrack.escape(info.collectDate) + '</small>'
           if (info.mute) html += ' <span class="label label-warning">{{muette}}</span>'
@@ -396,12 +396,13 @@ function electrackLoadHealth() {
           } else {
             html += '<td><span class="text-muted">{{pas encore}}</span></td>'
           }
+          html += '<td>' + electrackHistoryCell(source, kind) + '</td>'
           html += '<td>' + (info.anomalies24h > 0 ? '<span class="label label-warning">' + info.anomalies24h + '</span>' : '0') + '</td>'
         }
         html += '</tr>'
       }
     })
-    document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="5" class="text-center">{{Aucune source}}</td></tr>' : html
+    document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="6" class="text-center">{{Aucune source}}</td></tr>' : html
   })
 }
 
@@ -821,5 +822,39 @@ function electrackRenderTempoDays(_days) {
 document.getElementById('bt_electrackTemperatureCmd').addEventListener('click', function() {
   jeedom.cmd.getSelectModal({ cmd: { type: 'info', subType: 'numeric' } }, function(result) {
     document.querySelector('.eqLogicAttr[data-l1key="configuration"][data-l2key="temperature_cmd"]').value = result.human
+  })
+})
+
+/* Import de l'historique Jeedom (onglet Santé) */
+function electrackHistoryCell(_source, _kind) {
+  let h = _source.history
+  if (!h || h.kind != _kind) {
+    return ''
+  }
+  if (h.running) {
+    return '<span class="label label-info"><i class="fas fa-sync fa-spin"></i> {{import en cours}} : ' + electrack.escape(h.progress) + '</span>'
+  }
+  if (h.waiting) {
+    return '<span class="text-muted">{{après la première mesure}}</span>'
+  }
+  if (h.count == 0) {
+    return '<span class="text-muted">' + (h.historized ? '{{rien avant le suivi}}' : '{{commande non historisée}}') + '</span>'
+  }
+  return '<small>' + electrack.escape(h.from.substr(0, 10)) + ' → ' + electrack.escape(h.to.substr(0, 10)) + '</small> '
+    + '<a class="btn btn-default btn-xs bt_electrackImport" data-id="' + _source.id + '"><i class="fas fa-file-import"></i> {{Importer}}</a>'
+}
+
+document.getElementById('table_electrackHealth').addEventListener('click', function(event) {
+  let button = event.target.closest('.bt_electrackImport')
+  if (!button) {
+    return
+  }
+  jeeDialog.confirm('{{Importer l\'historique Jeedom de cette source ? Les valeurs antérieures au suivi seront ajoutées aux statistiques.}}', function(result) {
+    if (result) {
+      electrack.ajax('importHistory', { id: button.getAttribute('data-id') }, function() {
+        jeedomUtils.showAlert({ message: '{{Import programmé : il avance de 7 jours toutes les 5 minutes.}}', level: 'success' })
+        electrackLoadHealth()
+      })
+    }
   })
 })

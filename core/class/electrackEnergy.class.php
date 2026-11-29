@@ -98,49 +98,76 @@ class electrackEnergy {
 		if (!is_array($rows) || count($rows) == 0) {
 			return 0;
 		}
+		$first = ($prevTs === null) ? array(strtotime($rows[0]['datetime']), (float) $rows[0]['value']) : null;
+		list($acc, $peaks) = self::integrate($_source, $_kind, $rows, $prevTs, $prevValue);
+		DB::beginTransaction();
+		try {
+			self::writeSlots($_source, $acc, $peaks, $_days);
+			DB::Prepare('INSERT INTO electrack_state (source_id, kind, last_ts, last_value, first_ts, first_value) VALUES (:id, :kind, :ts, :value, :fts, :fvalue)
+				ON DUPLICATE KEY UPDATE last_ts=VALUES(last_ts), last_value=VALUES(last_value), first_ts=IFNULL(first_ts, VALUES(first_ts)), first_value=IFNULL(first_value, VALUES(first_value))', array(
+				'id' => $_source->getId(),
+				'kind' => $_kind,
+				'ts' => $prevTs,
+				'value' => $prevValue,
+				'fts' => ($first === null) ? null : $first[0],
+				'fvalue' => ($first === null) ? null : $first[1],
+			), DB::FETCH_TYPE_ROW);
+			DB::commit();
+		} catch (Throwable $e) {
+			DB::rollBack();
+			throw $e;
+		}
+		// Couleur Tempo encore inconnue : valorisé en « bleu » ; l'enregistrement de la
+		// couleur programme le recalcul du jour (electrackContract::setTempoColor).
+		return count($rows);
+	}
+
+	/*
+	 * Intègre une suite de points [datetime, value, status] à partir du point précédent
+	 * ($_prevTs, $_prevValue, mis à jour). Retourne array(énergie par flux et par pas, pics).
+	 */
+	public static function integrate($_source, $_kind, $_rows, &$_prevTs, &$_prevValue) {
 		$maxPower = ($_source->getMax_power() !== null) ? (float) $_source->getMax_power() : (float) electrack::getParam('defaultMaxPower');
 		$maxGap = ($_source->getMax_gap() !== null) ? (int) $_source->getMax_gap() : (int) electrack::getParam('defaultMaxGap');
 		$flows = self::FLOWS[$_source->getRole()] ?? array('consumption', null);
 		$acc = array();
 		$peaks = array(); // [flux][jour] => [puissance W, instant]
-
-		foreach ($rows as $row) {
+		foreach ($_rows as $row) {
 			$ts = strtotime($row['datetime']);
 			$value = (float) $row['value'];
-			if ($prevTs === null) {
-				$prevTs = $ts;
-				$prevValue = $value;
+			if ($_prevTs === null) {
+				$_prevTs = $ts;
+				$_prevValue = $value;
 				continue;
 			}
-			$dt = $ts - $prevTs;
+			$dt = $ts - $_prevTs;
 			if ($dt <= 0) {
 				continue;
 			}
 			if ($_kind == 'E') {
-				if ($row['status'] == electrackSource::STATUS_RESET || $value < $prevValue) {
+				if (($row['status'] ?? 0) == electrackSource::STATUS_RESET || $value < $_prevValue) {
 					// Remise à zéro : la nouvelle valeur est l'énergie depuis la remise à zéro,
 					// sauf si elle est impossible (changement de compteur : nouvelle base).
 					$energy = ($value * 3600 / $dt <= $maxPower) ? $value : 0;
 				} else {
-					$energy = $value - $prevValue;
+					$energy = $value - $_prevValue;
 				}
-				self::spread($acc, $flows[0], $prevTs, $ts, $energy, $dt);
+				self::spread($acc, $flows[0], $_prevTs, $ts, $energy, $dt);
 			} else {
 				$held = min($dt, $maxGap);
-				$flow = ($prevValue >= 0) ? $flows[0] : $flows[1];
+				$flow = ($_prevValue >= 0) ? $flows[0] : $flows[1];
 				if ($flow !== null) {
-					$day = date('Y-m-d', $prevTs);
-					if (!isset($peaks[$flow][$day]) || abs($prevValue) > $peaks[$flow][$day][0]) {
-						$peaks[$flow][$day] = array(abs($prevValue), $prevTs);
+					$day = date('Y-m-d', $_prevTs);
+					if (!isset($peaks[$flow][$day]) || abs($_prevValue) > $peaks[$flow][$day][0]) {
+						$peaks[$flow][$day] = array(abs($_prevValue), $_prevTs);
 					}
 				}
-				$energy = ($flow === null) ? 0 : abs($prevValue) * $held / 3600;
-				self::spread($acc, ($flow === null) ? $flows[0] : $flow, $prevTs, $prevTs + $held, $energy, $held);
+				$energy = ($flow === null) ? 0 : abs($_prevValue) * $held / 3600;
+				self::spread($acc, ($flow === null) ? $flows[0] : $flow, $_prevTs, $_prevTs + $held, $energy, $held);
 			}
-			$prevTs = $ts;
-			$prevValue = $value;
+			$_prevTs = $ts;
+			$_prevValue = $value;
 		}
-
 		// Sans puissance mesurée (index seul), le pic est la plus forte moyenne sur 30 minutes.
 		if ($_kind == 'E') {
 			foreach ($acc as $flow => $slots) {
@@ -156,49 +183,37 @@ class electrackEnergy {
 				}
 			}
 		}
-		DB::beginTransaction();
-		try {
-			foreach ($peaks as $flow => $days) {
-				foreach ($days as $day => $peak) {
-					DB::Prepare('INSERT INTO electrack_peak (source_id, flow, day, peak, `at`) VALUES (:id, :flow, :day, :peak, :at)
-						ON DUPLICATE KEY UPDATE `at` = IF(VALUES(peak) > peak, VALUES(`at`), `at`), peak = GREATEST(peak, VALUES(peak))', array(
-						'id' => $_source->getId(), 'flow' => $flow, 'day' => $day, 'peak' => round($peak[0]), 'at' => date('Y-m-d H:i:s', $peak[1]),
-					), DB::FETCH_TYPE_ROW);
-				}
+		return array($acc, $peaks);
+	}
+
+	/* Ajoute énergies, coûts et pics aux tables ; complète $_days avec les jours modifiés. */
+	public static function writeSlots($_source, $_acc, $_peaks, &$_days) {
+		foreach ($_peaks as $flow => $days) {
+			foreach ($days as $day => $peak) {
+				DB::Prepare('INSERT INTO electrack_peak (source_id, flow, day, peak, `at`) VALUES (:id, :flow, :day, :peak, :at)
+					ON DUPLICATE KEY UPDATE `at` = IF(VALUES(peak) > peak, VALUES(`at`), `at`), peak = GREATEST(peak, VALUES(peak))', array(
+					'id' => $_source->getId(), 'flow' => $flow, 'day' => $day, 'peak' => round($peak[0]), 'at' => date('Y-m-d H:i:s', $peak[1]),
+				), DB::FETCH_TYPE_ROW);
 			}
-			foreach ($acc as $flow => $slots) {
-				foreach ($slots as $slot => $data) {
-					$cost = electrackContract::costOf($_source->getEqLogic_id(), $flow, $slot, $data[0]);
-					DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage, cost)
-						VALUES (:id, :flow, :slot, :energy, :coverage, :cost)
-						ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage)),
-						cost = IF(VALUES(cost) IS NULL, cost, IFNULL(cost, 0) + VALUES(cost))', array(
-						'cost' => $cost,
-						'id' => $_source->getId(),
-						'flow' => $flow,
-						'slot' => date('Y-m-d H:i:s', $slot),
-						'energy' => $data[0],
-						'coverage' => min(self::SLOT, (int) round($data[1])),
-						'max' => self::SLOT,
-					), DB::FETCH_TYPE_ROW);
-					$_days[date('Y-m-d', $slot)] = true;
-				}
-			}
-			DB::Prepare('INSERT INTO electrack_state (source_id, kind, last_ts, last_value) VALUES (:id, :kind, :ts, :value)
-				ON DUPLICATE KEY UPDATE last_ts=VALUES(last_ts), last_value=VALUES(last_value)', array(
-				'id' => $_source->getId(),
-				'kind' => $_kind,
-				'ts' => $prevTs,
-				'value' => $prevValue,
-			), DB::FETCH_TYPE_ROW);
-			DB::commit();
-		} catch (Throwable $e) {
-			DB::rollBack();
-			throw $e;
 		}
-		// Couleur Tempo encore inconnue : valorisé en « bleu » ; l'enregistrement de la
-		// couleur programme le recalcul du jour (electrackContract::setTempoColor).
-		return count($rows);
+		foreach ($_acc as $flow => $slots) {
+			foreach ($slots as $slot => $data) {
+				$cost = electrackContract::costOf($_source->getEqLogic_id(), $flow, $slot, $data[0]);
+				DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage, cost)
+					VALUES (:id, :flow, :slot, :energy, :coverage, :cost)
+					ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage)),
+					cost = IF(VALUES(cost) IS NULL, cost, IFNULL(cost, 0) + VALUES(cost))', array(
+					'cost' => $cost,
+					'id' => $_source->getId(),
+					'flow' => $flow,
+					'slot' => date('Y-m-d H:i:s', $slot),
+					'energy' => $data[0],
+					'coverage' => min(self::SLOT, (int) round($data[1])),
+					'max' => self::SLOT,
+				), DB::FETCH_TYPE_ROW);
+				$_days[date('Y-m-d', $slot)] = true;
+			}
+		}
 	}
 
 	/*

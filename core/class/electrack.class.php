@@ -21,6 +21,7 @@ require_once __DIR__ . '/electrackEnergy.class.php';
 require_once __DIR__ . '/electrackLevel.class.php';
 require_once __DIR__ . '/electrackContract.class.php';
 require_once __DIR__ . '/electrackPanel.class.php';
+require_once __DIR__ . '/electrackHistory.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -28,7 +29,7 @@ require_once __DIR__ . '/electrackPanel.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 5;
+	const DB_VERSION = 6;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -221,6 +222,22 @@ class electrack extends eqLogic {
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
 			config::save('dbVersion', 5, __CLASS__);
 		}
+		if ($version < 6) {
+			$columns = array_column(DB::Prepare('SHOW COLUMNS FROM `electrack_state`', array(), DB::FETCH_TYPE_ALL), 'Field');
+			if (!in_array('first_ts', $columns)) {
+				DB::Prepare('ALTER TABLE `electrack_state` ADD `first_ts` INT UNSIGNED NULL, ADD `first_value` DOUBLE NULL', array(), DB::FETCH_TYPE_ROW);
+			}
+			// Premier point traité des sources existantes : la plus ancienne mesure brute encore présente.
+			foreach (DB::Prepare('SELECT source_id, kind FROM electrack_state WHERE first_ts IS NULL', array(), DB::FETCH_TYPE_ALL) as $row) {
+				$first = DB::Prepare('SELECT `datetime`, `value` FROM electrack_raw WHERE source_id=:id AND kind=:kind AND status<>1 ORDER BY `datetime` LIMIT 1',
+					array('id' => $row['source_id'], 'kind' => $row['kind']), DB::FETCH_TYPE_ROW);
+				if (is_array($first)) {
+					DB::Prepare('UPDATE electrack_state SET first_ts=:ts, first_value=:v WHERE source_id=:id AND kind=:kind',
+						array('ts' => strtotime($first['datetime']), 'v' => $first['value'], 'id' => $row['source_id'], 'kind' => $row['kind']), DB::FETCH_TYPE_ROW);
+				}
+			}
+			config::save('dbVersion', 6, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -239,6 +256,7 @@ class electrack extends eqLogic {
 		config::remove('lastFlush', __CLASS__);
 		config::remove('lastProcess', __CLASS__);
 		config::remove('recalc', __CLASS__);
+		config::remove('imports', __CLASS__);
 	}
 
 	/*     * ***********************Collecte*************************** */
@@ -358,6 +376,11 @@ class electrack extends eqLogic {
 			electrackEnergy::process();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors du calcul de l\'énergie :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
+			electrackHistory::step();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de l\'import de l\'historique :', __FILE__) . ' ' . $e->getMessage());
 		}
 		try {
 			electrackContract::recalcStep();
@@ -700,6 +723,7 @@ class electrack extends eqLogic {
 					array('id' => $source->getId(), 'kind' => $kind, 'since' => date('Y-m-d H:i:s', time() - 86400)), DB::FETCH_TYPE_ROW)['n'];
 				$item['kinds'][$kind] = $info;
 			}
+			$item['history'] = electrackHistory::available($source);
 			$result['sources'][] = $item;
 		}
 		$lastFlush = config::byKey('lastFlush', __CLASS__, null);

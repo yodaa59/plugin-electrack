@@ -366,6 +366,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								<th>{{Mesure}}</th>
 								<th>{{Dernière valeur reçue}}</th>
 								<th>{{Dernière valeur enregistrée}}</th>
+								<th>{{Historique Jeedom}} <sup><i class="fas fa-question-circle tooltips" title="{{Si la commande est historisée dans Jeedom, ses valeurs antérieures au suivi peuvent être importées : les statistiques et le comparateur sont alors exploitables tout de suite. L'import tourne en tâche de fond, 7 jours d'historique toutes les 5 minutes.}}"></i></sup></th>
 								<th>{{Anomalies (24 h)}} <sup><i class="fas fa-question-circle tooltips" title="{{Valeurs écartées car impossibles, ou index qui recule (remise à zéro, changement de compteur). Le détail est dans le log du plugin.}}"></i></sup></th>
 							</tr>
 						</thead>
