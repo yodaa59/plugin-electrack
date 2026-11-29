@@ -6,7 +6,7 @@
 		"fr_FR": "Suivi de la consommation et de la production d'électricité : décomposition par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrage en euros."
 	},
 	"licence": "AGPL v3",
-	"author": "Maxime",
+	"author": "Yodaa74",
 	"require": "4.4",
 	"os": {
 		"min": 11,
