@@ -1,0 +1,34 @@
+{
+	"id": "electrack",
+	"name": "Suivi électrique",
+	"pluginVersion": "0.1",
+	"description": {
+		"fr_FR": "Suivi de la consommation et de la production d'électricité : décomposition par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrage en euros."
+	},
+	"licence": "AGPL v3",
+	"author": "Maxime",
+	"require": "4.4",
+	"os": {
+		"min": 11,
+		"max": 13.99
+	},
+	"category": "energy",
+	"hasDependency": false,
+	"hasOwnDeamon": false,
+	"maxDependancyInstallTime": 0,
+	"changelog": "",
+	"documentation": "",
+	"changelog_beta": "",
+	"documentation_beta": "",
+	"language": [
+		"fr_FR"
+	],
+	"compatibility": [
+		"smart",
+		"luna",
+		"atlas",
+		"rpi",
+		"docker",
+		"diy"
+	]
+}
