@@ -74,6 +74,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
 			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
 			<li role="presentation"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-plug"></i> {{Sources}}</a></li>
+			<li role="presentation"><a href="#energytab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEnergyTab"><i class="fas fa-bolt"></i> {{Énergie}}</a></li>
 			<li role="presentation"><a href="#healthtab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackHealthTab"><i class="fas fa-heartbeat"></i> {{Santé}}</a></li>
 			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 		</ul>
@@ -205,6 +206,35 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					</div>
 				</div>
 			</div><!-- /.tabpanel #sourcestab-->
+
+			<!-- Onglet énergie -->
+			<div role="tabpanel" class="tab-pane" id="energytab">
+				<div style="margin:10px 0;">
+					<select class="form-control input-sm" id="sel_electrackPeriod" style="width:200px;display:inline-block;">
+						<option value="today">{{Aujourd'hui}}</option>
+						<option value="yesterday">{{Hier}}</option>
+						<option value="7d">{{7 derniers jours}}</option>
+						<option value="month">{{Ce mois-ci}}</option>
+						<option value="lastmonth">{{Le mois dernier}}</option>
+					</select>
+					<a class="btn btn-default btn-sm" id="bt_electrackEnergyRefresh"><i class="fas fa-sync"></i> {{Actualiser}}</a>
+					<span class="help-block" style="display:inline;margin-left:10px;">{{Les chiffres sont mis à jour toutes les 5 minutes, avec 5 à 10 minutes de décalage.}}</span>
+				</div>
+				<div id="div_electrackBalance"></div>
+				<div class="table-responsive">
+					<table id="table_electrackEnergy" class="table table-bordered table-condensed">
+						<thead>
+							<tr>
+								<th>{{Appareil}}</th>
+								<th style="width:140px;">{{Énergie}}</th>
+								<th style="width:100px;">{{Part}}</th>
+								<th style="width:140px;">{{Données}} <sup><i class="fas fa-question-circle tooltips" title="{{Part du temps réellement mesurée sur la période. En dessous de 95 %, une partie de l'énergie peut manquer (appareil éteint, coupure, source muette).}}"></i></sup></th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</div>
+			</div><!-- /.tabpanel #energytab-->
 
 			<!-- Onglet santé -->
 			<div role="tabpanel" class="tab-pane" id="healthtab">

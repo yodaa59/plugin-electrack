@@ -195,6 +195,7 @@ class electrackSource {
 	public function remove() {
 		DB::Prepare('UPDATE electrack_source SET parent_id=NULL WHERE parent_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		electrackEnergy::removeSource($this->getId());
 		DB::remove($this);
 		electrack::updateListener();
 	}

@@ -104,6 +104,18 @@ try {
         ajax::success(electrack::discover());
     }
 
+    if (init('action') == 'tree') {
+        $periods = array(
+            'today' => array('today', 'tomorrow'),
+            'yesterday' => array('yesterday', 'today'),
+            '7d' => array('-6 days midnight', 'tomorrow'),
+            'month' => array('first day of this month midnight', 'tomorrow'),
+            'lastmonth' => array('first day of last month midnight', 'first day of this month midnight'),
+        );
+        $period = $periods[init('period', 'today')] ?? $periods['today'];
+        ajax::success(electrackEnergy::tree($meter, date('Y-m-d', strtotime($period[0])), date('Y-m-d', strtotime($period[1]))));
+    }
+
     if (init('action') == 'health') {
         ajax::success(electrack::health(($eqLogic_id === '') ? null : $eqLogic_id));
     }

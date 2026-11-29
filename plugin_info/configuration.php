@@ -33,7 +33,23 @@ if (!isConnect()) {
         <input class="configKey form-control" data-l1key="rawRetention" type="number" min="1" max="90" placeholder="7"/>
       </div>
     </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Conservation du détail par demi-heure (mois)}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Sert au recalcul des coûts et au comparateur de contrats. Les totaux par jour et par mois sont conservés sans limite. Par défaut : 24 mois.}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey form-control" data-l1key="slotRetention" type="number" min="12" max="120" placeholder="24"/>
+      </div>
+    </div>
     <legend><i class="fas fa-shield-alt"></i> {{Contrôle des valeurs}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Trou de mesure maximal (secondes)}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Pour une source sans index, la dernière puissance reçue est prolongée au plus ce délai. Au-delà, le temps sans mesure est compté comme un trou, pour ne pas compter une valeur figée pendant des heures. Par défaut : 1 200 secondes (20 minutes).}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey form-control" data-l1key="defaultMaxGap" type="number" min="60" placeholder="1200"/>
+      </div>
+    </div>
     <div class="form-group">
       <label class="col-md-4 control-label">{{Puissance maximale possible (W)}}
         <sup><i class="fas fa-question-circle tooltips" title="{{Une valeur au-delà est jugée impossible et écartée (ex. pic à 999 999 W). Modifiable source par source. Par défaut : 36 000 W, le maximum d'un abonnement domestique.}}"></i></sup>

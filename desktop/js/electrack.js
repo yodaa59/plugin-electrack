@@ -138,6 +138,8 @@ var electrack = {
 function printEqLogic(_eqLogic) {
   document.querySelector('#table_electrackSources tbody').innerHTML = ''
   document.querySelector('#table_electrackHealth tbody').innerHTML = ''
+  document.querySelector('#table_electrackEnergy tbody').innerHTML = ''
+  document.getElementById('div_electrackBalance').innerHTML = ''
   document.getElementById('div_electrackDiscover').style.display = 'none'
   const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
   document.querySelector('.electrackNeedSave').style.display = isNew ? '' : 'none'
@@ -387,5 +389,75 @@ function electrackLoadHealth() {
       }
     })
     document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="5" class="text-center">{{Aucune source}}</td></tr>' : html
+  })
+}
+
+/* Onglet Énergie */
+document.getElementById('bt_electrackEnergyTab').addEventListener('click', electrackLoadEnergy)
+document.getElementById('bt_electrackEnergyRefresh').addEventListener('click', electrackLoadEnergy)
+document.getElementById('sel_electrackPeriod').addEventListener('change', electrackLoadEnergy)
+
+function electrackKwh(_wh) {
+  if (_wh === null || _wh === undefined) {
+    return '-'
+  }
+  let kwh = _wh / 1000
+  return kwh.toLocaleString(undefined, { minimumFractionDigits: (Math.abs(kwh) < 10) ? 2 : 1, maximumFractionDigits: (Math.abs(kwh) < 10) ? 2 : 1 }) + ' kWh'
+}
+
+function electrackLoadEnergy() {
+  electrack.ajax('tree', { eqLogic_id: electrack.eqLogicId(), period: document.getElementById('sel_electrackPeriod').value }, function(tree) {
+    // Bilan du compteur : n'affiche que ce qui existe
+    let labels = {
+      grid_import: '{{Acheté au réseau}}',
+      grid_export: '{{Renvoyé au réseau}}',
+      production: '{{Produit}}',
+      battery_charge: '{{Mis en batterie}}',
+      battery_discharge: '{{Repris de la batterie}}'
+    }
+    let balance = ''
+    for (const flow in labels) {
+      if (tree.balance[flow] !== null) {
+        balance += '<span class="label label-default" style="font-size:1em;margin-right:8px;">' + labels[flow] + ' : ' + electrackKwh(tree.balance[flow]) + '</span>'
+      }
+    }
+    document.getElementById('div_electrackBalance').innerHTML = (balance == '') ? '' : '<div style="margin-bottom:10px;">' + balance + '</div>'
+
+    let total = (tree.consumption !== null) ? tree.consumption : tree.measured
+    let rows = ''
+    let row = function(_name, _energy, _depth, _coverage, _cls) {
+      let part = (total > 0 && _energy !== null) ? Math.round(_energy / total * 100) + ' %' : ''
+      let data = ''
+      if (_coverage !== undefined && _coverage !== null) {
+        let pct = Math.round(_coverage * 100)
+        data = (pct >= 95) ? '<span class="label label-success">' + pct + ' %</span>' : '<span class="label label-warning">' + pct + ' %</span>'
+      }
+      return '<tr class="' + (_cls || '') + '"><td style="padding-left:' + (8 + _depth * 25) + 'px;">' + _name + '</td><td>' + electrackKwh(_energy) + '</td><td>' + part + '</td><td>' + data + '</td></tr>'
+    }
+    let unmeasured = function(_value, _depth, _label) {
+      if (_value === null || _value === undefined) {
+        return ''
+      }
+      if (_value < -1) {
+        return row('<i class="fas fa-exclamation-triangle" style="color:var(--al-danger-color);"></i> <em>' + _label + '</em> <small>{{négatif : vérifiez les sources et leur imbrication}}</small>', _value, _depth, null, 'danger')
+      }
+      return row('<em>' + _label + '</em>', _value, _depth, null, '')
+    }
+    let walk = function(_nodes, _depth) {
+      _nodes.sort((a, b) => b.energy - a.energy)
+      _nodes.forEach(function(node) {
+        rows += row(electrack.escape(node.name) + (node.isEnable == 1 ? '' : ' <span class="label label-default">{{inactive}}</span>'), node.energy, _depth, node.coverage)
+        walk(node.children, _depth + 1)
+        rows += unmeasured(node.unmeasured, _depth + 1, '{{Non mesuré}}')
+      })
+    }
+    if (tree.consumption !== null) {
+      rows += row('<strong>' + electrack.escape(tree.name) + '</strong> <small class="text-muted">{{consommation totale}}</small>', tree.consumption, 0, null)
+    } else {
+      rows += row('<strong>' + electrack.escape(tree.name) + '</strong> <small class="text-muted">{{total des appareils (pas de compteur réseau)}}</small>', tree.measured, 0, null)
+    }
+    walk(tree.children, 1)
+    rows += unmeasured(tree.unmeasured, 1, '{{Non mesuré (reste de la maison)}}')
+    document.querySelector('#table_electrackEnergy tbody').innerHTML = rows
   })
 }

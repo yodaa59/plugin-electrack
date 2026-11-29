@@ -17,6 +17,7 @@
 
 require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/electrackSource.class.php';
+require_once __DIR__ . '/electrackEnergy.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -24,7 +25,7 @@ require_once __DIR__ . '/electrackSource.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 1;
+	const DB_VERSION = 2;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -55,6 +56,8 @@ class electrack extends eqLogic {
 		'rawRetention' => 7,        // jours
 		'defaultMaxPower' => 36000, // W
 		'muteDelay' => 3600,        // s
+		'defaultMaxGap' => 1200,    // s
+		'slotRetention' => 24,      // mois
 	);
 
 	/*     * ***********************Configuration*************************** */
@@ -97,6 +100,42 @@ class electrack extends eqLogic {
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
 			config::save('dbVersion', 1, __CLASS__);
 		}
+		if ($version < 2) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_energy` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`flow` VARCHAR(20) NOT NULL,
+				`slot` DATETIME NOT NULL,
+				`energy` DOUBLE NOT NULL DEFAULT 0,
+				`coverage` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+				PRIMARY KEY (`source_id`, `flow`, `slot`),
+				KEY `slot` (`slot`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_day` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`flow` VARCHAR(20) NOT NULL,
+				`day` DATE NOT NULL,
+				`energy` DOUBLE NOT NULL DEFAULT 0,
+				`coverage` INT UNSIGNED NOT NULL DEFAULT 0,
+				PRIMARY KEY (`source_id`, `flow`, `day`),
+				KEY `day` (`day`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_month` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`flow` VARCHAR(20) NOT NULL,
+				`month` DATE NOT NULL,
+				`energy` DOUBLE NOT NULL DEFAULT 0,
+				`coverage` INT UNSIGNED NOT NULL DEFAULT 0,
+				PRIMARY KEY (`source_id`, `flow`, `month`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_state` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`kind` CHAR(1) NOT NULL,
+				`last_ts` INT UNSIGNED NOT NULL,
+				`last_value` DOUBLE NOT NULL,
+				PRIMARY KEY (`source_id`, `kind`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			config::save('dbVersion', 2, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -105,12 +144,15 @@ class electrack extends eqLogic {
 		if (is_object($listener)) {
 			$listener->remove();
 		}
-		DB::Prepare('DROP TABLE IF EXISTS `electrack_raw`', array(), DB::FETCH_TYPE_ROW);
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state') as $table) {
+			DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
+		}
 		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
 		cache::delete('electrack::map');
 		config::remove('dbVersion', __CLASS__);
 		config::remove('lastBucket', __CLASS__);
 		config::remove('lastFlush', __CLASS__);
+		config::remove('lastProcess', __CLASS__);
 	}
 
 	/*     * ***********************Collecte*************************** */
@@ -209,12 +251,18 @@ class electrack extends eqLogic {
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de l\'enregistrement des mesures :', __FILE__) . ' ' . $e->getMessage());
 		}
+		try {
+			electrackEnergy::process();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors du calcul de l\'énergie :', __FILE__) . ' ' . $e->getMessage());
+		}
 	}
 
 	public static function cronDaily() {
 		try {
 			self::updateListener();
 			self::purge();
+			electrackEnergy::purge();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la purge :', __FILE__) . ' ' . $e->getMessage());
 		}
@@ -541,6 +589,7 @@ class electrack extends eqLogic {
 		$sources = electrackSource::byEqLogicId($this->getId());
 		foreach ($sources as $source) {
 			DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $source->getId()), DB::FETCH_TYPE_ROW);
+			electrackEnergy::removeSource($source->getId());
 		}
 		DB::Prepare('DELETE FROM electrack_source WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 	}

@@ -1,0 +1,328 @@
+<?php
+/* This file is part of the electrack plugin for Jeedom.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+require_once __DIR__ . '/../../../../core/php/core.inc.php';
+
+/**
+ * Calcul de l'énergie par pas de 30 minutes à partir des mesures brutes,
+ * agrégats jour et mois, arbre des compteurs et non mesuré.
+ */
+class electrackEnergy {
+
+	const SLOT = 1800;
+
+	/* Flux élémentaires d'un rôle : [flux si valeur >= 0, flux si valeur < 0 (null = compte 0)] */
+	const FLOWS = array(
+		'consumption' => array('consumption', null),
+		'grid_import' => array('grid_import', null),
+		'grid_export' => array('grid_export', null),
+		'grid' => array('grid_import', 'grid_export'),
+		'production' => array('production', null),
+		'battery_charge' => array('battery_charge', null),
+		'battery_discharge' => array('battery_discharge', null),
+		'battery' => array('battery_discharge', 'battery_charge'),
+	);
+
+	/*     * ***********************Calcul*************************** */
+
+	/*
+	 * Traite les mesures brutes enregistrées depuis le dernier passage, source par source.
+	 * Seules les mesures antérieures à la dernière tranche enregistrée sont traitées,
+	 * pour ne jamais recevoir une mesure plus ancienne qu'une mesure déjà traitée.
+	 */
+	public static function process() {
+		$start = microtime(true);
+		$limit = ((int) config::byKey('lastBucket', 'electrack', 0) + 1) * electrack::BUCKET;
+		if ($limit <= electrack::BUCKET) {
+			return;
+		}
+		$days = array();
+		$stats = array('sources' => 0, 'points' => 0);
+		foreach (electrackSource::all() as $source) {
+			$kind = ($source->getEnergy_cmd_id() !== null) ? 'E' : 'P';
+			$n = self::processSource($source, $kind, $limit, $days);
+			if ($n > 0) {
+				$stats['sources']++;
+				$stats['points'] += $n;
+			}
+		}
+		foreach (array_keys($days) as $day) {
+			self::rebuildDay($day);
+		}
+		foreach (array_unique(array_map(function ($day) {
+			return substr($day, 0, 7) . '-01';
+		}, array_keys($days))) as $month) {
+			self::rebuildMonth($month);
+		}
+		$stats['days'] = count($days);
+		$stats['duration'] = round(microtime(true) - $start, 3);
+		$stats['time'] = date('Y-m-d H:i:s');
+		config::save('lastProcess', $stats, 'electrack');
+		log::add('electrack', 'debug', 'Calcul : ' . json_encode($stats));
+	}
+
+	public static function getState($_source_id, $_kind) {
+		return DB::Prepare('SELECT last_ts, last_value FROM electrack_state WHERE source_id=:id AND kind=:kind',
+			array('id' => $_source_id, 'kind' => $_kind), DB::FETCH_TYPE_ROW);
+	}
+
+	/* Retourne le nombre de mesures traitées ; complète $_days avec les jours modifiés. */
+	public static function processSource($_source, $_kind, $_limit, &$_days) {
+		$state = self::getState($_source->getId(), $_kind);
+		$prevTs = is_array($state) ? (int) $state['last_ts'] : null;
+		$prevValue = is_array($state) ? (float) $state['last_value'] : null;
+		$rows = DB::Prepare('SELECT UNIX_TIMESTAMP(`datetime`) ts, `value`, status FROM electrack_raw
+			WHERE source_id=:id AND kind=:kind AND status<>:aberrant
+			AND `datetime` > FROM_UNIXTIME(:from) AND `datetime` < FROM_UNIXTIME(:limit)
+			ORDER BY `datetime`', array(
+			'id' => $_source->getId(),
+			'kind' => $_kind,
+			'aberrant' => electrackSource::STATUS_ABERRANT,
+			'from' => ($prevTs === null) ? 0 : $prevTs,
+			'limit' => $_limit,
+		), DB::FETCH_TYPE_ALL);
+		if (!is_array($rows) || count($rows) == 0) {
+			return 0;
+		}
+		$maxPower = ($_source->getMax_power() !== null) ? (float) $_source->getMax_power() : (float) electrack::getParam('defaultMaxPower');
+		$maxGap = ($_source->getMax_gap() !== null) ? (int) $_source->getMax_gap() : (int) electrack::getParam('defaultMaxGap');
+		$flows = self::FLOWS[$_source->getRole()] ?? array('consumption', null);
+		$acc = array();
+
+		foreach ($rows as $row) {
+			$ts = (int) $row['ts'];
+			$value = (float) $row['value'];
+			if ($prevTs === null) {
+				$prevTs = $ts;
+				$prevValue = $value;
+				continue;
+			}
+			$dt = $ts - $prevTs;
+			if ($dt <= 0) {
+				continue;
+			}
+			if ($_kind == 'E') {
+				if ($row['status'] == electrackSource::STATUS_RESET || $value < $prevValue) {
+					// Remise à zéro : la nouvelle valeur est l'énergie depuis la remise à zéro,
+					// sauf si elle est impossible (changement de compteur : nouvelle base).
+					$energy = ($value * 3600 / $dt <= $maxPower) ? $value : 0;
+				} else {
+					$energy = $value - $prevValue;
+				}
+				self::spread($acc, $flows[0], $prevTs, $ts, $energy, $dt);
+			} else {
+				$held = min($dt, $maxGap);
+				$flow = ($prevValue >= 0) ? $flows[0] : $flows[1];
+				$energy = ($flow === null) ? 0 : abs($prevValue) * $held / 3600;
+				self::spread($acc, ($flow === null) ? $flows[0] : $flow, $prevTs, $prevTs + $held, $energy, $held);
+			}
+			$prevTs = $ts;
+			$prevValue = $value;
+		}
+
+		DB::beginTransaction();
+		try {
+			foreach ($acc as $flow => $slots) {
+				foreach ($slots as $slot => $data) {
+					DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage)
+						VALUES (:id, :flow, FROM_UNIXTIME(:slot), :energy, :coverage)
+						ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage))', array(
+						'id' => $_source->getId(),
+						'flow' => $flow,
+						'slot' => $slot,
+						'energy' => $data[0],
+						'coverage' => min(self::SLOT, (int) round($data[1])),
+						'max' => self::SLOT,
+					), DB::FETCH_TYPE_ROW);
+					$_days[date('Y-m-d', $slot)] = true;
+				}
+			}
+			DB::Prepare('INSERT INTO electrack_state (source_id, kind, last_ts, last_value) VALUES (:id, :kind, :ts, :value)
+				ON DUPLICATE KEY UPDATE last_ts=VALUES(last_ts), last_value=VALUES(last_value)', array(
+				'id' => $_source->getId(),
+				'kind' => $_kind,
+				'ts' => $prevTs,
+				'value' => $prevValue,
+			), DB::FETCH_TYPE_ROW);
+			DB::commit();
+		} catch (Throwable $e) {
+			DB::rollBack();
+			throw $e;
+		}
+		return count($rows);
+	}
+
+	/*
+	 * Répartit une énergie et un temps couvert sur les pas de 30 minutes de [t0, t1],
+	 * au prorata du temps passé dans chaque pas.
+	 */
+	public static function spread(&$_acc, $_flow, $_t0, $_t1, $_energy, $_covered) {
+		$duration = $_t1 - $_t0;
+		if ($duration <= 0) {
+			return;
+		}
+		$t = $_t0;
+		while ($t < $_t1) {
+			$slot = $t - ($t % self::SLOT);
+			$end = min($_t1, $slot + self::SLOT);
+			$ratio = ($end - $t) / $duration;
+			if (!isset($_acc[$_flow][$slot])) {
+				$_acc[$_flow][$slot] = array(0, 0);
+			}
+			$_acc[$_flow][$slot][0] += $_energy * $ratio;
+			$_acc[$_flow][$slot][1] += $_covered * $ratio;
+			$t = $end;
+		}
+	}
+
+	public static function rebuildDay($_day) {
+		DB::Prepare('DELETE FROM electrack_day WHERE day=:day', array('day' => $_day), DB::FETCH_TYPE_ROW);
+		DB::Prepare('INSERT INTO electrack_day (source_id, flow, day, energy, coverage)
+			SELECT source_id, flow, DATE(slot), SUM(energy), SUM(coverage) FROM electrack_energy
+			WHERE slot >= :day AND slot < :dayEnd GROUP BY source_id, flow, DATE(slot)',
+			array('day' => $_day, 'dayEnd' => date('Y-m-d', strtotime($_day . ' +1 day'))), DB::FETCH_TYPE_ROW);
+	}
+
+	public static function rebuildMonth($_month) {
+		DB::Prepare('DELETE FROM electrack_month WHERE month=:month', array('month' => $_month), DB::FETCH_TYPE_ROW);
+		DB::Prepare('INSERT INTO electrack_month (source_id, flow, month, energy, coverage)
+			SELECT source_id, flow, :month, SUM(energy), SUM(coverage) FROM electrack_day
+			WHERE day >= :monthStart AND day < :monthEnd GROUP BY source_id, flow',
+			array('month' => $_month, 'monthStart' => $_month, 'monthEnd' => date('Y-m-d', strtotime($_month . ' +1 month'))), DB::FETCH_TYPE_ROW);
+	}
+
+	/* Purge des pas de 30 minutes au-delà de la durée de conservation. */
+	public static function purge() {
+		$limit = date('Y-m-d H:i:s', strtotime('-' . (int) electrack::getParam('slotRetention') . ' months'));
+		for ($i = 0; $i < 200; $i++) {
+			DB::Prepare('DELETE FROM electrack_energy WHERE slot < :limit LIMIT 5000', array('limit' => $limit), DB::FETCH_TYPE_ROW);
+			if (!is_array(DB::Prepare('SELECT 1 FROM electrack_energy WHERE slot < :limit LIMIT 1', array('limit' => $limit), DB::FETCH_TYPE_ROW))) {
+				break;
+			}
+		}
+	}
+
+	public static function removeSource($_source_id) {
+		foreach (array('electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state') as $table) {
+			DB::Prepare('DELETE FROM ' . $table . ' WHERE source_id=:id', array('id' => $_source_id), DB::FETCH_TYPE_ROW);
+		}
+	}
+
+	/*     * ***********************Lecture*************************** */
+
+	/* Énergie (Wh) et couverture (s) par source et par flux sur [$_from, $_to[ (dates Y-m-d). */
+	public static function totals($_eqLogic_id, $_from, $_to) {
+		$rows = DB::Prepare('SELECT d.source_id, d.flow, SUM(d.energy) energy, SUM(d.coverage) coverage
+			FROM electrack_day d JOIN electrack_source s ON s.id=d.source_id
+			WHERE s.eqLogic_id=:id AND d.day >= :from AND d.day < :to GROUP BY d.source_id, d.flow',
+			array('id' => $_eqLogic_id, 'from' => $_from, 'to' => $_to), DB::FETCH_TYPE_ALL);
+		$result = array();
+		foreach ($rows as $row) {
+			$result[$row['source_id']][$row['flow']] = array('energy' => (float) $row['energy'], 'coverage' => (int) $row['coverage']);
+		}
+		return $result;
+	}
+
+	/*
+	 * Arbre d'un compteur général sur une période [$_from, $_to[ (dates Y-m-d) :
+	 * bilan du compteur, sources de consommation imbriquées, non mesuré à chaque niveau.
+	 */
+	public static function tree($_eqLogic, $_from, $_to) {
+		$totals = self::totals($_eqLogic->getId(), $_from, $_to);
+		$expected = max(1, min(time(), strtotime($_to)) - strtotime($_from)); // secondes attendues
+		$sources = electrackSource::byEqLogicId($_eqLogic->getId());
+
+		// Bilan du compteur : somme des flux réseau, production et batterie.
+		$balance = array_fill_keys(array('grid_import', 'grid_export', 'production', 'battery_charge', 'battery_discharge'), null);
+		$hasSite = false;
+		foreach ($sources as $source) {
+			if ($source->getRole() == 'consumption') {
+				continue;
+			}
+			$hasSite = $hasSite || in_array($source->getRole(), array('grid_import', 'grid'));
+			foreach ($totals[$source->getId()] ?? array() as $flow => $data) {
+				if (array_key_exists($flow, $balance)) {
+					$balance[$flow] = ($balance[$flow] ?? 0) + $data['energy'];
+				}
+			}
+		}
+
+		// Nœuds de consommation
+		$nodes = array();
+		foreach ($sources as $source) {
+			if ($source->getRole() != 'consumption') {
+				continue;
+			}
+			$data = $totals[$source->getId()]['consumption'] ?? array('energy' => 0, 'coverage' => 0);
+			$nodes[$source->getId()] = array(
+				'id' => $source->getId(),
+				'name' => $source->getDisplayName(),
+				'parent_id' => $source->getParent_id(),
+				'isEnable' => $source->getIsEnable(),
+				'energy' => $data['energy'],
+				'coverage' => min(1, $data['coverage'] / $expected),
+				'children' => array(),
+			);
+		}
+		$roots = array();
+		foreach ($nodes as $id => &$node) {
+			if ($node['parent_id'] !== null && isset($nodes[$node['parent_id']])) {
+				$nodes[$node['parent_id']]['children'][] = &$node;
+			} else {
+				$roots[] = &$node;
+			}
+		}
+		unset($node);
+		foreach ($roots as &$root) {
+			self::unmeasured($root);
+		}
+		unset($root);
+
+		$sumRoots = array_sum(array_map(function ($n) {
+			return $n['energy'];
+		}, $roots));
+		$consumption = null;
+		if ($hasSite || $balance['production'] !== null) {
+			$consumption = ($balance['grid_import'] ?? 0) + ($balance['production'] ?? 0) + ($balance['battery_discharge'] ?? 0)
+				- ($balance['grid_export'] ?? 0) - ($balance['battery_charge'] ?? 0);
+		}
+		return array(
+			'from' => $_from,
+			'to' => $_to,
+			'name' => $_eqLogic->getName(),
+			'balance' => $balance,
+			'consumption' => $consumption,
+			'measured' => $sumRoots,
+			'unmeasured' => ($consumption === null || count($roots) == 0) ? null : $consumption - $sumRoots,
+			'children' => $roots,
+		);
+	}
+
+	private static function unmeasured(&$_node) {
+		if (count($_node['children']) == 0) {
+			$_node['unmeasured'] = null;
+			return;
+		}
+		$sum = 0;
+		foreach ($_node['children'] as &$child) {
+			self::unmeasured($child);
+			$sum += $child['energy'];
+		}
+		unset($child);
+		$_node['unmeasured'] = $_node['energy'] - $sum;
+	}
+}
