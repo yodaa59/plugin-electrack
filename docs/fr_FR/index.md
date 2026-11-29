@@ -70,6 +70,15 @@ le mois dernier :
 - le **non mesuré** : ce qui reste quand on retire des totaux les appareils mesurés. S'il est négatif,
   une source est sans doute mal déclarée ou comptée deux fois.
 
+Si le compteur a une production (panneaux solaires, éolienne…), deux taux s'ajoutent :
+
+- **Autoconsommation** : la part de ce que vous produisez que vous consommez sur place,
+  (production − renvoyé au réseau) / production ;
+- **Autoproduction** : la part de votre consommation que vous produisez vous-même,
+  (production − renvoyé au réseau) / consommation.
+
+L'énergie mise en batterie à partir de votre production compte comme consommée sur place.
+
 La colonne **Données** indique la part du temps réellement mesurée. Pour un appareil sans index,
 la dernière puissance reçue est prolongée au plus 20 minutes (réglable) : au-delà, le temps sans
 mesure est compté comme un trou plutôt que d'inventer une consommation.
@@ -96,6 +105,8 @@ alors indiqué).
 
 Chaque compteur dispose de commandes utilisables sur le dashboard et dans les scénarios :
 puissance actuelle, énergie du jour, du mois et de l'année, non mesuré du jour.
+Avec une production, s'ajoutent la production, l'injection, l'autoconsommation et l'autoproduction
+du jour ; avec une batterie, sa charge et sa décharge du jour.
 
 Depuis la Répartition, **Créer l'équipement** ajoute un équipement pour une pièce, un groupe, un type
 ou une catégorie, avec sa puissance actuelle et son énergie du jour, du mois et de l'année. Il

@@ -11,3 +11,4 @@
 - Onglet Énergie : bilan du compteur, consommation par appareil et non mesuré
 - Classement par pièce, catégorie, type d'appareil et groupe, sans double comptage
 - Commandes pour le dashboard et équipements par pièce, groupe, type ou catégorie
+- Production et batterie : autoconsommation, autoproduction, injection
