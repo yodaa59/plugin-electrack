@@ -365,6 +365,9 @@ function electrackLoadHealth() {
       span.innerHTML = '<span class="label label-' + (cron.late ? 'danger' : 'success') + '">{{Dernier enregistrement}} : ' + cron.lastFlush.time + '</span> '
         + '<small class="text-muted">' + cron.lastFlush.rows + ' {{mesures en}} ' + cron.lastFlush.duration + ' s</small>'
     }
+    if (cron.lastProcess) {
+      span.innerHTML += ' <small class="text-muted">- {{calcul de l\'énergie}} : ' + cron.lastProcess.points + ' {{mesures en}} ' + cron.lastProcess.duration + ' s</small>'
+    }
     let html = ''
     result.sources.forEach(function(source) {
       for (const kind in source.kinds) {

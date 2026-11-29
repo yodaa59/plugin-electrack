@@ -576,7 +576,9 @@ class electrack extends eqLogic {
 			$result['sources'][] = $item;
 		}
 		$lastFlush = config::byKey('lastFlush', __CLASS__, null);
+		$lastProcess = config::byKey('lastProcess', __CLASS__, null);
 		$result['cron'] = array(
+			'lastProcess' => is_array($lastProcess) ? $lastProcess : null,
 			'lastFlush' => is_array($lastFlush) ? $lastFlush : null,
 			'late' => !is_array($lastFlush) || (time() - strtotime($lastFlush['time'])) > 3 * self::BUCKET,
 		);
