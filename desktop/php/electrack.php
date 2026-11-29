@@ -123,6 +123,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
 			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
 			<li role="presentation"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-plug"></i> {{Sources}}</a></li>
+			<li role="presentation"><a href="#contracttab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackContractTab"><i class="fas fa-euro-sign"></i> {{Contrat}}</a></li>
 			<li role="presentation"><a href="#energytab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEnergyTab"><i class="fas fa-bolt"></i> {{Énergie}}</a></li>
 			<li role="presentation"><a href="#healthtab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackHealthTab"><i class="fas fa-heartbeat"></i> {{Santé}}</a></li>
 			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
@@ -257,6 +258,56 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					</div>
 				</div>
 			</div><!-- /.tabpanel #sourcestab-->
+
+			<!-- Onglet contrat -->
+			<div role="tabpanel" class="tab-pane" id="contracttab">
+				<div id="div_electrackRecalc" class="alert alert-info" style="display:none;margin-top:10px;"></div>
+				<form class="form-horizontal" style="margin-top:10px;">
+					<fieldset>
+						<div class="form-group">
+							<label class="col-sm-3 control-label">{{Type de contrat}}</label>
+							<div class="col-sm-4">
+								<select class="form-control" id="sel_electrackContractKind">
+									<option value="">{{Aucun contrat (pas de calcul de coût)}}</option>
+									<option value="base">{{Base : un seul prix}}</option>
+									<option value="hphc">{{Heures pleines / heures creuses}}</option>
+									<option value="tempo">{{Tempo}}</option>
+									<option value="custom">{{Personnalisé (plusieurs plages, week-end…)}}</option>
+								</select>
+							</div>
+						</div>
+						<div class="form-group electrackContractField">
+							<label class="col-sm-3 control-label">{{Puissance souscrite (kVA)}}
+								<sup><i class="fas fa-question-circle tooltips" title="{{Indiquée sur votre facture (ex. 6, 9, 12). Sert à comparer vos pics de puissance.}}"></i></sup>
+							</label>
+							<div class="col-sm-2"><input class="form-control" id="in_electrackKva" placeholder="9"></div>
+						</div>
+						<div class="form-group electrackContractTempo">
+							<label class="col-sm-3 control-label">{{Couleur du jour Tempo}}
+								<sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui donne la couleur du jour (téléinfo du Linky, autre plugin). Relevée chaque heure.}}"></i></sup>
+							</label>
+							<div class="col-sm-4">
+								<div class="input-group">
+									<input class="form-control roundedLeft" id="in_electrackTempoCmd" placeholder="{{Aucune}}">
+									<span class="input-group-btn"><a class="btn btn-default roundedRight" id="bt_electrackTempoCmd"><i class="fas fa-list-alt"></i></a></span>
+								</div>
+							</div>
+						</div>
+					</fieldset>
+				</form>
+				<div class="electrackContractField">
+					<legend><i class="fas fa-history"></i> {{Tarifs}}
+						<sup><i class="fas fa-question-circle tooltips" title="{{Quand les prix changent, ajoutez une version avec sa date d'effet plutôt que de modifier l'ancienne : l'historique reste juste. Une version ajoutée après coup recalcule les coûts depuis sa date.}}"></i></sup>
+					</legend>
+					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff" style="margin-bottom:10px;"><i class="fas fa-plus-circle"></i> {{Ajouter une version (changement de prix)}}</a>
+					<div id="div_electrackTariffs"></div>
+					<a class="btn btn-success" id="bt_electrackSaveContract"><i class="fas fa-check-circle"></i> {{Enregistrer le contrat}}</a>
+				</div>
+				<div class="electrackContractTempo" style="margin-top:15px;">
+					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo enregistrées}}</legend>
+					<div id="div_electrackTempoDays"></div>
+				</div>
+			</div><!-- /.tabpanel #contracttab-->
 
 			<!-- Onglet énergie -->
 			<div role="tabpanel" class="tab-pane" id="energytab">

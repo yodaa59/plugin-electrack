@@ -19,6 +19,7 @@ require_once __DIR__ . '/../../../../core/php/core.inc.php';
 require_once __DIR__ . '/electrackSource.class.php';
 require_once __DIR__ . '/electrackEnergy.class.php';
 require_once __DIR__ . '/electrackLevel.class.php';
+require_once __DIR__ . '/electrackContract.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -26,7 +27,7 @@ require_once __DIR__ . '/electrackLevel.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 3;
+	const DB_VERSION = 4;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -165,6 +166,42 @@ class electrack extends eqLogic {
 			electrackLevel::seedTypes();
 			config::save('dbVersion', 3, __CLASS__);
 		}
+		if ($version < 4) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_contract` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`eqLogic_id` INT NOT NULL,
+				`kind` VARCHAR(16) NOT NULL DEFAULT "base",
+				`kva` DOUBLE NULL,
+				`tempo_cmd_id` INT NULL,
+				PRIMARY KEY (`id`),
+				UNIQUE KEY `eqLogic_id` (`eqLogic_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_tariff` (
+				`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+				`contract_id` INT UNSIGNED NOT NULL,
+				`start_date` DATE NOT NULL,
+				`subscription` DOUBLE NOT NULL DEFAULT 0,
+				`resale` DOUBLE NOT NULL DEFAULT 0,
+				`default_price` DOUBLE NULL,
+				`periods` TEXT NULL,
+				`tempo` TEXT NULL,
+				PRIMARY KEY (`id`),
+				UNIQUE KEY `contract_start` (`contract_id`, `start_date`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_tempo` (
+				`day` DATE NOT NULL,
+				`color` VARCHAR(8) NOT NULL,
+				`origin` VARCHAR(32) NULL,
+				PRIMARY KEY (`day`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			foreach (array('electrack_energy', 'electrack_day', 'electrack_month') as $table) {
+				$columns = array_column(DB::Prepare('SHOW COLUMNS FROM `' . $table . '`', array(), DB::FETCH_TYPE_ALL), 'Field');
+				if (!in_array('cost', $columns)) {
+					DB::Prepare('ALTER TABLE `' . $table . '` ADD `cost` DOUBLE NULL', array(), DB::FETCH_TYPE_ROW);
+				}
+			}
+			config::save('dbVersion', 4, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -173,7 +210,7 @@ class electrack extends eqLogic {
 		if (is_object($listener)) {
 			$listener->remove();
 		}
-		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group') as $table) {
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group', 'electrack_contract', 'electrack_tariff', 'electrack_tempo') as $table) {
 			DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
 		}
 		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
@@ -182,6 +219,7 @@ class electrack extends eqLogic {
 		config::remove('lastBucket', __CLASS__);
 		config::remove('lastFlush', __CLASS__);
 		config::remove('lastProcess', __CLASS__);
+		config::remove('recalc', __CLASS__);
 	}
 
 	/*     * ***********************Collecte*************************** */
@@ -294,10 +332,23 @@ class electrack extends eqLogic {
 			log::add(__CLASS__, 'error', __('Erreur lors du calcul de l\'énergie :', __FILE__) . ' ' . $e->getMessage());
 		}
 		try {
+			electrackContract::recalcStep();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors du recalcul des coûts :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
 			electrackLevel::cacheSlotPower();
 			electrackLevel::updateEnergyCommands();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la mise à jour des commandes :', __FILE__) . ' ' . $e->getMessage());
+		}
+	}
+
+	public static function cronHourly() {
+		try {
+			electrackContract::readTempoCommands();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors du relevé de la couleur Tempo :', __FILE__) . ' ' . $e->getMessage());
 		}
 	}
 
@@ -637,6 +688,7 @@ class electrack extends eqLogic {
 			electrackEnergy::removeSource($source->getId());
 		}
 		DB::Prepare('DELETE FROM electrack_source WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
+		electrackContract::removeByEqLogicId($this->getId());
 	}
 
 	public function postRemove() {

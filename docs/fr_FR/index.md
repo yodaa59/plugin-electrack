@@ -57,6 +57,30 @@ Dans la configuration du plugin :
 - **Puissance maximale possible** : 36 000 W par défaut.
 - **Source muette après** : 1 heure par défaut.
 
+## Contrat
+
+L'onglet **Contrat** d'un compteur décrit votre offre d'électricité, pour chiffrer la consommation
+en euros. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
+prix de votre facture.
+
+- **Base** : un seul prix du kWh.
+- **Heures pleines / heures creuses** : prix des heures pleines, et horaires et prix des heures
+  creuses (22:00-06:00 par défaut, à adapter : plusieurs plages possibles, séparées par des virgules).
+- **Tempo** : horaires des heures creuses et prix pour chaque couleur de jour. La couleur du jour est
+  lue chaque heure dans une commande Jeedom (téléinfo du Linky, autre plugin) et enregistrée. Le jour
+  Tempo va de 6 h à 6 h le lendemain. Une couleur peut être corrigée à la main.
+- **Personnalisé** : autant de plages que nécessaire, avec des jours (6,7 pour le week-end).
+
+Indiquez aussi l'abonnement (€ par mois), la puissance souscrite et, si vous revendez votre production,
+le prix de revente du kWh injecté.
+
+**Changement de prix** : ajoutez une **version** avec sa date d'effet, plutôt que de modifier
+l'ancienne. Chaque kWh est valorisé au prix en vigueur au moment où il a été consommé. Une version
+ajoutée ou modifiée après coup déclenche le recalcul des coûts depuis sa date, en tâche de fond.
+
+Le coût d'un appareil est son énergie au prix du moment (sans tenir compte de la part couverte par
+une production solaire). Le coût du compteur comprend l'abonnement, au prorata des jours.
+
 ## Énergie
 
 L'onglet **Énergie** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
@@ -105,7 +129,8 @@ alors indiqué).
 
 Chaque compteur dispose de commandes utilisables sur le dashboard et dans les scénarios :
 puissance actuelle, énergie du jour, du mois et de l'année, non mesuré du jour.
-Avec une production, s'ajoutent la production, l'injection, l'autoconsommation et l'autoproduction
+Avec un contrat, s'ajoutent le coût du jour, du mois et de l'année (abonnement compris pour les
+compteurs). Avec une production, s'ajoutent la production, l'injection, l'autoconsommation et l'autoproduction
 du jour ; avec une batterie, sa charge et sa décharge du jour.
 
 Depuis la Répartition, **Créer l'équipement** ajoute un équipement pour une pièce, un groupe, un type

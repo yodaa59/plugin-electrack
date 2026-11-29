@@ -138,9 +138,12 @@ class electrackEnergy {
 		try {
 			foreach ($acc as $flow => $slots) {
 				foreach ($slots as $slot => $data) {
-					DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage)
-						VALUES (:id, :flow, :slot, :energy, :coverage)
-						ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage))', array(
+					$cost = electrackContract::costOf($_source->getEqLogic_id(), $flow, $slot, $data[0]);
+					DB::Prepare('INSERT INTO electrack_energy (source_id, flow, slot, energy, coverage, cost)
+						VALUES (:id, :flow, :slot, :energy, :coverage, :cost)
+						ON DUPLICATE KEY UPDATE energy = energy + VALUES(energy), coverage = LEAST(:max, coverage + VALUES(coverage)),
+						cost = IF(VALUES(cost) IS NULL, cost, IFNULL(cost, 0) + VALUES(cost))', array(
+						'cost' => $cost,
 						'id' => $_source->getId(),
 						'flow' => $flow,
 						'slot' => date('Y-m-d H:i:s', $slot),
@@ -163,6 +166,8 @@ class electrackEnergy {
 			DB::rollBack();
 			throw $e;
 		}
+		// Couleur Tempo encore inconnue : valorisé en « bleu » ; l'enregistrement de la
+		// couleur programme le recalcul du jour (electrackContract::setTempoColor).
 		return count($rows);
 	}
 
@@ -191,16 +196,16 @@ class electrackEnergy {
 
 	public static function rebuildDay($_day) {
 		DB::Prepare('DELETE FROM electrack_day WHERE day=:day', array('day' => $_day), DB::FETCH_TYPE_ROW);
-		DB::Prepare('INSERT INTO electrack_day (source_id, flow, day, energy, coverage)
-			SELECT source_id, flow, DATE(slot), SUM(energy), SUM(coverage) FROM electrack_energy
+		DB::Prepare('INSERT INTO electrack_day (source_id, flow, day, energy, coverage, cost)
+			SELECT source_id, flow, DATE(slot), SUM(energy), SUM(coverage), SUM(cost) FROM electrack_energy
 			WHERE slot >= :day AND slot < :dayEnd GROUP BY source_id, flow, DATE(slot)',
 			array('day' => $_day, 'dayEnd' => date('Y-m-d', strtotime($_day . ' +1 day'))), DB::FETCH_TYPE_ROW);
 	}
 
 	public static function rebuildMonth($_month) {
 		DB::Prepare('DELETE FROM electrack_month WHERE month=:month', array('month' => $_month), DB::FETCH_TYPE_ROW);
-		DB::Prepare('INSERT INTO electrack_month (source_id, flow, month, energy, coverage)
-			SELECT source_id, flow, :month, SUM(energy), SUM(coverage) FROM electrack_day
+		DB::Prepare('INSERT INTO electrack_month (source_id, flow, month, energy, coverage, cost)
+			SELECT source_id, flow, :month, SUM(energy), SUM(coverage), SUM(cost) FROM electrack_day
 			WHERE day >= :monthStart AND day < :monthEnd GROUP BY source_id, flow',
 			array('month' => $_month, 'monthStart' => $_month, 'monthEnd' => date('Y-m-d', strtotime($_month . ' +1 month'))), DB::FETCH_TYPE_ROW);
 	}
@@ -226,13 +231,13 @@ class electrackEnergy {
 
 	/* Énergie (Wh) et couverture (s) par source et par flux sur [$_from, $_to[ (dates Y-m-d). */
 	public static function totals($_eqLogic_id, $_from, $_to) {
-		$rows = DB::Prepare('SELECT d.source_id, d.flow, SUM(d.energy) energy, SUM(d.coverage) coverage
+		$rows = DB::Prepare('SELECT d.source_id, d.flow, SUM(d.energy) energy, SUM(d.coverage) coverage, SUM(d.cost) cost
 			FROM electrack_day d JOIN electrack_source s ON s.id=d.source_id
 			WHERE s.eqLogic_id=:id AND d.day >= :from AND d.day < :to GROUP BY d.source_id, d.flow',
 			array('id' => $_eqLogic_id, 'from' => $_from, 'to' => $_to), DB::FETCH_TYPE_ALL);
 		$result = array();
 		foreach ($rows as $row) {
-			$result[$row['source_id']][$row['flow']] = array('energy' => (float) $row['energy'], 'coverage' => (int) $row['coverage']);
+			$result[$row['source_id']][$row['flow']] = array('energy' => (float) $row['energy'], 'coverage' => (int) $row['coverage'], 'cost' => ($row['cost'] === null) ? null : (float) $row['cost']);
 		}
 		return $result;
 	}
@@ -248,6 +253,7 @@ class electrackEnergy {
 
 		// Bilan du compteur : somme des flux réseau, production et batterie.
 		$balance = array_fill_keys(array('grid_import', 'grid_export', 'production', 'battery_charge', 'battery_discharge'), null);
+		$balanceCost = array('grid_import' => null, 'grid_export' => null);
 		$hasSite = false;
 		foreach ($sources as $source) {
 			if ($source->getRole() == 'consumption') {
@@ -258,6 +264,9 @@ class electrackEnergy {
 				if (array_key_exists($flow, $balance)) {
 					$balance[$flow] = ($balance[$flow] ?? 0) + $data['energy'];
 				}
+				if (array_key_exists($flow, $balanceCost) && $data['cost'] !== null) {
+					$balanceCost[$flow] = ($balanceCost[$flow] ?? 0) + $data['cost'];
+				}
 			}
 		}
 
@@ -267,13 +276,14 @@ class electrackEnergy {
 			if ($source->getRole() != 'consumption') {
 				continue;
 			}
-			$data = $totals[$source->getId()]['consumption'] ?? array('energy' => 0, 'coverage' => 0);
+			$data = $totals[$source->getId()]['consumption'] ?? array('energy' => 0, 'coverage' => 0, 'cost' => null);
 			$nodes[$source->getId()] = array(
 				'id' => $source->getId(),
 				'name' => $source->getDisplayName(),
 				'parent_id' => $source->getParent_id(),
 				'isEnable' => $source->getIsEnable(),
 				'energy' => $data['energy'],
+				'cost' => $data['cost'],
 				'coverage' => min(1, $data['coverage'] / $expected),
 				'children' => array(),
 			);
@@ -305,6 +315,7 @@ class electrackEnergy {
 			'to' => $_to,
 			'name' => $_eqLogic->getName(),
 			'indicators' => self::indicators($balance, $consumption),
+			'cost' => self::meterCost($_eqLogic->getId(), $balanceCost, $_from, $_to),
 			'balance' => $balance,
 			'consumption' => $consumption,
 			'measured' => $sumRoots,
@@ -331,6 +342,28 @@ class electrackEnergy {
 			'selfConsumed' => $self,
 			'autoconsumption' => ($production > 0) ? min(100, round($self / $production * 100, 1)) : null,
 			'selfsufficiency' => ($_consumption !== null && $_consumption > 0) ? min(100, round($self / $_consumption * 100, 1)) : null,
+		);
+	}
+
+	/*
+	 * Coût d'un compteur : soutirage au prix d'achat − injection au prix de revente + abonnement.
+	 * Sans compteur réseau, somme des appareils. Null sans contrat.
+	 */
+	public static function meterCost($_eqLogic_id, $_balanceCost, $_from, $_to) {
+		if (electrackContract::byEqLogicId($_eqLogic_id) === null) {
+			return null;
+		}
+		$subscription = electrackContract::subscription($_eqLogic_id, $_from, $_to);
+		$energy = null;
+		if ($_balanceCost['grid_import'] !== null || $_balanceCost['grid_export'] !== null) {
+			$energy = ($_balanceCost['grid_import'] ?? 0) + ($_balanceCost['grid_export'] ?? 0);
+		}
+		return array(
+			'energy' => $energy,
+			'import' => $_balanceCost['grid_import'],
+			'resale' => ($_balanceCost['grid_export'] === null) ? null : -$_balanceCost['grid_export'],
+			'subscription' => $subscription,
+			'total' => ($energy === null) ? null : $energy + $subscription,
 		);
 	}
 

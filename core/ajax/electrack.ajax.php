@@ -35,7 +35,7 @@ try {
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
         throw new Exception(__('Compteur général introuvable', __FILE__));
     }
-    if (in_array(init('action'), array('saveSources', 'getSources', 'tree')) && is_object($meter) && $meter->isLevel()) {
+    if (in_array(init('action'), array('saveSources', 'getSources', 'tree', 'getContract', 'saveContract')) && is_object($meter) && $meter->isLevel()) {
         throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
     }
 
@@ -148,6 +148,52 @@ try {
 
     if (init('action') == 'addType') {
         ajax::success(array('id' => electrackLevel::addType(init('name'), init('parent_id', null)), 'taxonomy' => electrackLevel::taxonomy()));
+    }
+
+    if (init('action') == 'getContract') {
+        $contract = electrackContract::byEqLogicId($eqLogic_id);
+        if (is_array($contract) && $contract['tempo_cmd_id'] != '') {
+            $cmd = cmd::byId($contract['tempo_cmd_id']);
+            $contract['tempo_cmd'] = is_object($cmd) ? '#' . $cmd->getHumanName() . '#' : '';
+        }
+        $recalc = config::byKey('recalc', 'electrack', array());
+        ajax::success(array(
+            'contract' => $contract,
+            'templates' => electrackContract::templates(),
+            'tempo' => DB::Prepare('SELECT day, color, origin FROM electrack_tempo WHERE day >= :from ORDER BY day DESC', array('from' => date('Y-m-d', strtotime('-14 days'))), DB::FETCH_TYPE_ALL),
+            'recalc' => (is_array($recalc) && isset($recalc[$eqLogic_id])) ? $recalc[$eqLogic_id] : null,
+        ));
+    }
+
+    if (init('action') == 'saveContract') {
+        $data = json_decode(init('contract'), true);
+        if (!is_array($data)) {
+            throw new Exception(__('Données invalides', __FILE__));
+        }
+        if (($data['kind'] ?? '') === '') {
+            // Plus de contrat : les coûts déjà calculés sont effacés par un recalcul complet.
+            electrackContract::removeByEqLogicId($eqLogic_id);
+            electrackContract::scheduleRecalc($eqLogic_id, '2000-01-01');
+            $from = null;
+        } else {
+            $from = electrackContract::save($eqLogic_id, $data);
+        }
+        electrackLevel::ensureCommands($meter);
+        foreach (eqLogic::byType('electrack') as $eqLogic) {
+            if ($eqLogic->isLevel()) {
+                electrackLevel::ensureCommands($eqLogic);
+            }
+        }
+        ajax::success(array('recalcFrom' => $from));
+    }
+
+    if (init('action') == 'setTempo') {
+        $day = init('day');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+            throw new Exception(__('Date invalide', __FILE__));
+        }
+        electrackContract::setTempoColor($day, init('color'), 'manuel');
+        ajax::success();
     }
 
     if (init('action') == 'health') {

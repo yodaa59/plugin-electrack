@@ -12,3 +12,5 @@
 - Classement par pièce, catégorie, type d'appareil et groupe, sans double comptage
 - Commandes pour le dashboard et équipements par pièce, groupe, type ou catégorie
 - Production et batterie : autoconsommation, autoproduction, injection
+- Contrats Base, HP/HC, Tempo et personnalisés, avec versions de tarifs datées et recalcul
+- Coût par compteur, appareil, pièce, groupe, type et catégorie

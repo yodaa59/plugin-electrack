@@ -53,6 +53,9 @@ class electrackLevel {
 		'energy_month' => array('Énergie du mois', 'kWh', false),
 		'energy_year' => array('Énergie de l\'année', 'kWh', false),
 		'unmeasured_day' => array('Non mesuré du jour', 'kWh', true),
+		'cost_day' => array('Coût du jour', '€', 'contract'),
+		'cost_month' => array('Coût du mois', '€', 'contract'),
+		'cost_year' => array('Coût de l\'année', '€', 'contract'),
 		'production_day' => array('Production du jour', 'kWh', 'production'),
 		'export_day' => array('Injection du jour', 'kWh', 'production'),
 		'autoconsumption_day' => array('Autoconsommation du jour', '%', 'production'),
@@ -63,7 +66,7 @@ class electrackLevel {
 
 	/* Ce que possède un compteur : production, batterie. */
 	public static function meterFeatures($_eqLogic) {
-		$features = array('production' => false, 'battery' => false);
+		$features = array('production' => false, 'battery' => false, 'contract' => electrackContract::byEqLogicId($_eqLogic->getId()) !== null);
 		foreach (electrackSource::byEqLogicId($_eqLogic->getId()) as $source) {
 			if ($source->getRole() == 'production') {
 				$features['production'] = true;
@@ -301,8 +304,9 @@ class electrackLevel {
 	}
 
 	/* Énergie de consommation (Wh) par source sur [$_from, $_to[ (dates Y-m-d). */
-	public static function energyBySource($_from, $_to) {
-		$rows = DB::Prepare('SELECT source_id, SUM(energy) e FROM electrack_day WHERE flow="consumption" AND day >= :from AND day < :to GROUP BY source_id',
+	public static function energyBySource($_from, $_to, $_column = 'energy') {
+		$column = ($_column == 'cost') ? 'cost' : 'energy';
+		$rows = DB::Prepare('SELECT source_id, SUM(' . $column . ') e FROM electrack_day WHERE flow="consumption" AND day >= :from AND day < :to GROUP BY source_id',
 			array('from' => $_from, 'to' => $_to), DB::FETCH_TYPE_ALL);
 		$result = array();
 		foreach ($rows as $row) {
@@ -316,6 +320,11 @@ class electrackLevel {
 			throw new Exception(__('Niveau inconnu', __FILE__));
 		}
 		$result = self::breakdownValues($_level, self::energyBySource($_from, $_to));
+		$costs = self::indexItems(self::breakdownValues($_level, self::energyBySource($_from, $_to, 'cost')));
+		foreach ($result['items'] as &$item) {
+			$item['cost'] = $costs[$item['key']] ?? null;
+		}
+		unset($item);
 		$result['level'] = $_level;
 		// Non mesuré des compteurs généraux : hors classement.
 		$result['meterUnmeasured'] = 0;
@@ -421,7 +430,8 @@ class electrackLevel {
 	/* Crée les commandes info du dashboard d'un équipement electrack. */
 	public static function ensureCommands($_eqLogic) {
 		$isMeter = ($_eqLogic->getConfiguration('level') == '');
-		$features = $isMeter ? self::meterFeatures($_eqLogic) : array();
+		// Les équipements de niveau ont un coût dès qu'un compteur a un contrat.
+		$features = $isMeter ? self::meterFeatures($_eqLogic) : array('contract' => is_array(DB::Prepare('SELECT 1 FROM electrack_contract LIMIT 1', array(), DB::FETCH_TYPE_ROW)));
 		$order = 0;
 		foreach (self::COMMANDS as $logicalId => $def) {
 			// true = compteurs seulement ; 'production' / 'battery' = compteurs qui en ont.
@@ -444,7 +454,7 @@ class electrackLevel {
 				$cmd->setUnite($def[1]);
 				$cmd->setIsHistorized(1);
 				$cmd->setOrder($order);
-				$cmd->setConfiguration('historizeRound', ($def[1] == 'kWh') ? 3 : (($def[1] == '%') ? 1 : 0));
+				$cmd->setConfiguration('historizeRound', ($def[1] == 'kWh') ? 3 : ((in_array($def[1], array('%', '€'))) ? 2 : 0));
 				if ($logicalId == 'power') {
 					$cmd->setGeneric_type('POWER');
 				} elseif ($logicalId == 'energy_day') {
@@ -520,6 +530,7 @@ class electrackLevel {
 			'energy_month' => array(date('Y-m-01'), date('Y-m-d', strtotime('tomorrow'))),
 			'energy_year' => array(date('Y-01-01'), date('Y-m-d', strtotime('tomorrow'))),
 		);
+		$costIds = array('energy_day' => 'cost_day', 'energy_month' => 'cost_month', 'energy_year' => 'cost_year');
 		$levels = array();
 		foreach ($eqLogics as $eqLogic) {
 			$level = $eqLogic->getConfiguration('level');
@@ -528,6 +539,14 @@ class electrackLevel {
 					$tree = electrackEnergy::tree($eqLogic, $period[0], $period[1]);
 					$value = ($tree['consumption'] !== null) ? $tree['consumption'] : $tree['measured'];
 					$eqLogic->checkAndUpdateCmd($logicalId, round($value / 1000, 3));
+					if ($tree['cost'] !== null) {
+						// Avec compteur réseau : coût total abonnement compris ; sinon somme des appareils.
+						$cost = ($tree['cost']['total'] !== null) ? $tree['cost']['total']
+							: array_sum(array_map(function ($n) {
+								return (float) $n['cost'];
+							}, $tree['children'])) + $tree['cost']['subscription'];
+						$eqLogic->checkAndUpdateCmd($costIds[$logicalId], round($cost, 2));
+					}
 					if ($logicalId == 'energy_day') {
 						$eqLogic->checkAndUpdateCmd('unmeasured_day', round(($tree['unmeasured'] ?? 0) / 1000, 3));
 						if ($tree['indicators'] !== null) {
@@ -547,6 +566,10 @@ class electrackLevel {
 					$levels[$level][$logicalId] = self::indexItems(self::breakdownValues($level, self::energyBySource($period[0], $period[1])));
 				}
 				$eqLogic->checkAndUpdateCmd($logicalId, round(($levels[$level][$logicalId][$eqLogic->getConfiguration('level_key')] ?? 0) / 1000, 3));
+				if (!isset($levels[$level][$costIds[$logicalId]])) {
+					$levels[$level][$costIds[$logicalId]] = self::indexItems(self::breakdownValues($level, self::energyBySource($period[0], $period[1], 'cost')));
+				}
+				$eqLogic->checkAndUpdateCmd($costIds[$logicalId], round($levels[$level][$costIds[$logicalId]][$eqLogic->getConfiguration('level_key')] ?? 0, 2));
 			}
 		}
 	}
