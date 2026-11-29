@@ -196,6 +196,13 @@ try {
         ajax::success();
     }
 
+    if (init('action') == 'panel') {
+        if (!is_object($meter) || $meter->isLevel()) {
+            throw new Exception(__('Compteur général introuvable', __FILE__));
+        }
+        ajax::success(electrackPanel::data($meter, init('type', 'day'), init('date', date('Y-m-d'))));
+    }
+
     if (init('action') == 'health') {
         ajax::success(electrack::health(($eqLogic_id === '') ? null : $eqLogic_id));
     }

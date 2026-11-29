@@ -147,6 +147,7 @@ function printEqLogic(_eqLogic) {
   document.querySelector('.electrackNeedSave').style.display = (isNew && !isLevel) ? '' : 'none'
   document.querySelector('.electrackIsLevel').style.display = isLevel ? '' : 'none'
   document.querySelector('.electrackSources').style.display = (isNew || isLevel) ? 'none' : ''
+  document.querySelectorAll('.electrackMeterOnly').forEach(el => el.style.display = isLevel ? 'none' : '')
   for (const id of ['bt_electrackContractTab', 'bt_electrackEnergyTab', 'bt_electrackHealthTab']) {
     document.getElementById(id).closest('li').style.display = isLevel ? 'none' : ''
   }
@@ -816,3 +817,9 @@ function electrackRenderTempoDays(_days) {
     })
   })
 }
+
+document.getElementById('bt_electrackTemperatureCmd').addEventListener('click', function() {
+  jeedom.cmd.getSelectModal({ cmd: { type: 'info', subType: 'numeric' } }, function(result) {
+    document.querySelector('.eqLogicAttr[data-l1key="configuration"][data-l2key="temperature_cmd"]').value = result.human
+  })
+})

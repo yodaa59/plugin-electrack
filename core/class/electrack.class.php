@@ -20,6 +20,7 @@ require_once __DIR__ . '/electrackSource.class.php';
 require_once __DIR__ . '/electrackEnergy.class.php';
 require_once __DIR__ . '/electrackLevel.class.php';
 require_once __DIR__ . '/electrackContract.class.php';
+require_once __DIR__ . '/electrackPanel.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -27,7 +28,7 @@ require_once __DIR__ . '/electrackContract.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 4;
+	const DB_VERSION = 5;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -202,6 +203,24 @@ class electrack extends eqLogic {
 			}
 			config::save('dbVersion', 4, __CLASS__);
 		}
+		if ($version < 5) {
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_peak` (
+				`source_id` INT UNSIGNED NOT NULL,
+				`flow` VARCHAR(20) NOT NULL,
+				`day` DATE NOT NULL,
+				`peak` DOUBLE NOT NULL,
+				`at` DATETIME NOT NULL,
+				PRIMARY KEY (`source_id`, `flow`, `day`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			DB::Prepare('CREATE TABLE IF NOT EXISTS `electrack_weather` (
+				`eqLogic_id` INT NOT NULL,
+				`day` DATE NOT NULL,
+				`sum` DOUBLE NOT NULL DEFAULT 0,
+				`count` INT UNSIGNED NOT NULL DEFAULT 0,
+				PRIMARY KEY (`eqLogic_id`, `day`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
+			config::save('dbVersion', 5, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -210,7 +229,7 @@ class electrack extends eqLogic {
 		if (is_object($listener)) {
 			$listener->remove();
 		}
-		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group', 'electrack_contract', 'electrack_tariff', 'electrack_tempo') as $table) {
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_type', 'electrack_group', 'electrack_source_group', 'electrack_contract', 'electrack_tariff', 'electrack_tempo', 'electrack_peak', 'electrack_weather') as $table) {
 			DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
 		}
 		DB::Prepare('DROP TABLE IF EXISTS `electrack_source`', array(), DB::FETCH_TYPE_ROW);
@@ -312,8 +331,16 @@ class electrack extends eqLogic {
 
 	/*     * ***********************Crons*************************** */
 
+	/* Base en retard sur le code (mise à jour incomplète) : migration avant tout traitement. */
+	public static function ensureSchema() {
+		if ((int) config::byKey('dbVersion', __CLASS__, 0) < self::DB_VERSION) {
+			self::migrate();
+		}
+	}
+
 	public static function cron() {
 		try {
+			self::ensureSchema();
 			electrackLevel::updatePowerCommands();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la mise à jour des puissances :', __FILE__) . ' ' . $e->getMessage());
@@ -322,6 +349,7 @@ class electrack extends eqLogic {
 
 	public static function cron5() {
 		try {
+			self::ensureSchema();
 			self::flush();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de l\'enregistrement des mesures :', __FILE__) . ' ' . $e->getMessage());
@@ -349,6 +377,11 @@ class electrack extends eqLogic {
 			electrackContract::readTempoCommands();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors du relevé de la couleur Tempo :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
+			electrackPanel::readTemperatures();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors du relevé de la température :', __FILE__) . ' ' . $e->getMessage());
 		}
 	}
 
@@ -689,6 +722,7 @@ class electrack extends eqLogic {
 		}
 		DB::Prepare('DELETE FROM electrack_source WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 		electrackContract::removeByEqLogicId($this->getId());
+		DB::Prepare('DELETE FROM electrack_weather WHERE eqLogic_id=:id', array('id' => $this->getId()), DB::FETCH_TYPE_ROW);
 	}
 
 	public function postRemove() {
@@ -699,6 +733,29 @@ class electrack extends eqLogic {
 		// L'activation ou la désactivation du compteur change les sources écoutées.
 		self::updateListener();
 		electrackLevel::ensureCommands($this);
+	}
+
+	/* Widget : puissance, énergie et coût du jour, mini graphique de la journée. */
+	public function toHtml($_version = 'dashboard') {
+		// Widget dédié sur le dashboard ; affichage standard du core ailleurs (mobile…).
+		if (jeedom::versionAlias($_version) != 'dashboard') {
+			return parent::toHtml($_version);
+		}
+		$replace = $this->preToHtml($_version);
+		if (!is_array($replace)) {
+			return $replace;
+		}
+		$version = jeedom::versionAlias($_version);
+		$decimals = array('power' => 0, 'energy_day' => 2, 'cost_day' => 2, 'selfsufficiency_day' => 0);
+		foreach ($decimals as $logicalId => $n) {
+			$cmd = $this->getCmd('info', $logicalId);
+			$replace['#' . $logicalId . '_id#'] = is_object($cmd) ? $cmd->getId() : '';
+			$replace['#' . $logicalId . '_state#'] = is_object($cmd) ? number_format((float) $cmd->execCmd(), $n, ',', ' ') : '';
+		}
+		$replace['#cost_display#'] = ($replace['#cost_day_id#'] == '') ? 'hidden' : '';
+		$replace['#selfsufficiency_display#'] = ($replace['#selfsufficiency_day_id#'] == '') ? 'hidden' : '';
+		$replace['#sparkline#'] = ($_version == 'dashboard') ? electrackPanel::sparkline($this) : '';
+		return $this->postToHtml($_version, template_replace($replace, getTemplate('core', $version, 'eqLogic', __CLASS__)));
 	}
 
 	/* Équipement de suivi d'un niveau (pièce, groupe, type, catégorie) plutôt qu'un compteur. */

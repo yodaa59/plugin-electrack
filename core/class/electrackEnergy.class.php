@@ -102,6 +102,7 @@ class electrackEnergy {
 		$maxGap = ($_source->getMax_gap() !== null) ? (int) $_source->getMax_gap() : (int) electrack::getParam('defaultMaxGap');
 		$flows = self::FLOWS[$_source->getRole()] ?? array('consumption', null);
 		$acc = array();
+		$peaks = array(); // [flux][jour] => [puissance W, instant]
 
 		foreach ($rows as $row) {
 			$ts = strtotime($row['datetime']);
@@ -127,6 +128,12 @@ class electrackEnergy {
 			} else {
 				$held = min($dt, $maxGap);
 				$flow = ($prevValue >= 0) ? $flows[0] : $flows[1];
+				if ($flow !== null) {
+					$day = date('Y-m-d', $prevTs);
+					if (!isset($peaks[$flow][$day]) || abs($prevValue) > $peaks[$flow][$day][0]) {
+						$peaks[$flow][$day] = array(abs($prevValue), $prevTs);
+					}
+				}
 				$energy = ($flow === null) ? 0 : abs($prevValue) * $held / 3600;
 				self::spread($acc, ($flow === null) ? $flows[0] : $flow, $prevTs, $prevTs + $held, $energy, $held);
 			}
@@ -134,8 +141,31 @@ class electrackEnergy {
 			$prevValue = $value;
 		}
 
+		// Sans puissance mesurée (index seul), le pic est la plus forte moyenne sur 30 minutes.
+		if ($_kind == 'E') {
+			foreach ($acc as $flow => $slots) {
+				foreach ($slots as $slot => $data) {
+					if ($data[1] < self::SLOT / 2) {
+						continue; // pas trop partiel pour être représentatif
+					}
+					$power = $data[0] * 3600 / $data[1];
+					$day = date('Y-m-d', $slot);
+					if (!isset($peaks[$flow][$day]) || $power > $peaks[$flow][$day][0]) {
+						$peaks[$flow][$day] = array($power, $slot);
+					}
+				}
+			}
+		}
 		DB::beginTransaction();
 		try {
+			foreach ($peaks as $flow => $days) {
+				foreach ($days as $day => $peak) {
+					DB::Prepare('INSERT INTO electrack_peak (source_id, flow, day, peak, `at`) VALUES (:id, :flow, :day, :peak, :at)
+						ON DUPLICATE KEY UPDATE `at` = IF(VALUES(peak) > peak, VALUES(`at`), `at`), peak = GREATEST(peak, VALUES(peak))', array(
+						'id' => $_source->getId(), 'flow' => $flow, 'day' => $day, 'peak' => round($peak[0]), 'at' => date('Y-m-d H:i:s', $peak[1]),
+					), DB::FETCH_TYPE_ROW);
+				}
+			}
 			foreach ($acc as $flow => $slots) {
 				foreach ($slots as $slot => $data) {
 					$cost = electrackContract::costOf($_source->getEqLogic_id(), $flow, $slot, $data[0]);
@@ -222,7 +252,7 @@ class electrackEnergy {
 	}
 
 	public static function removeSource($_source_id) {
-		foreach (array('electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state') as $table) {
+		foreach (array('electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_peak') as $table) {
 			DB::Prepare('DELETE FROM ' . $table . ' WHERE source_id=:id', array('id' => $_source_id), DB::FETCH_TYPE_ROW);
 		}
 	}

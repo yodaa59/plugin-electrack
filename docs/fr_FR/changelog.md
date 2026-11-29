@@ -14,3 +14,5 @@
 - Production et batterie : autoconsommation, autoproduction, injection
 - Contrats Base, HP/HC, Tempo et personnalisés, avec versions de tarifs datées et recalcul
 - Coût par compteur, appareil, pièce, groupe, type et catégorie
+- Panel d'analyse : graphiques, comparaison, consommation de fond, pic, projection, anomalies, chauffage corrigé de la météo
+- Widget avec mini graphique de la journée

@@ -138,6 +138,30 @@ ou une catégorie, avec sa puissance actuelle et son énergie du jour, du mois e
 apparaît dans **Suivis pour le dashboard**. La puissance est mise à jour chaque minute, les énergies
 toutes les 5 minutes.
 
+## Panel d'analyse
+
+Le panel (menu **Accueil → Suivi électrique**) affiche, pour chaque compteur et pour un jour, une
+semaine, un mois ou une année (flèches pour naviguer) :
+
+- le graphique de la consommation, par demi-heure, par jour ou par mois, découpée entre les appareils
+  les plus gourmands, les autres et le non mesuré ; la production et le coût s'y ajoutent s'il y a lieu ;
+- les appareils les plus gourmands de la période ;
+- les indicateurs, chacun seulement si ses données existent :
+  - **comparaison** avec la période précédente et la même période l'an dernier (à date pour la
+    période en cours) ;
+  - **consommation de fond** : ce que la maison consomme en permanence, même la nuit ;
+  - **pic de puissance**, comparé à la puissance souscrite ;
+  - **projection** du coût à la fin du mois et de l'année ;
+  - **appareils inhabituels** : ceux qui consomment nettement plus que d'habitude ces 7 derniers jours ;
+  - **chauffage corrigé de la météo** : la consommation des appareils de type Chauffage par
+    degré-jour, pour comparer deux hivers. Il faut choisir une commande de température extérieure
+    dans l'onglet Équipement du compteur ; le plugin la relève chaque heure.
+
+## Widget
+
+Sur le dashboard, un compteur affiche sa puissance actuelle, son énergie et son coût du jour, et un
+petit graphique de la consommation de la journée par demi-heure.
+
 ## Santé
 
 L'onglet **Santé** d'un compteur indique, pour chaque source, la dernière valeur reçue par Jeedom,

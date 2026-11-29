@@ -179,6 +179,20 @@ $eqLogics = eqLogic::byType($plugin->getId());
 								</div>
 							</div>
 
+							<div class="electrackMeterOnly">
+								<legend><i class="fas fa-thermometer-half"></i> {{Météo}}</legend>
+								<div class="form-group">
+									<label class="col-sm-4 control-label">{{Température extérieure}}
+										<sup><i class="fas fa-question-circle tooltips" title="{{Facultatif. Commande de température extérieure, relevée chaque heure par le plugin. Permet de comparer le chauffage de deux hivers en tenant compte du froid (degrés-jours).}}"></i></sup>
+									</label>
+									<div class="col-sm-6">
+										<div class="input-group">
+											<input type="text" class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="temperature_cmd" placeholder="{{Aucune}}">
+											<span class="input-group-btn"><a class="btn btn-default roundedRight" id="bt_electrackTemperatureCmd"><i class="fas fa-list-alt"></i></a></span>
+										</div>
+									</div>
+								</div>
+							</div>
 						</div>
 
 						<!-- Partie droite de l'onglet "Équipement" -->

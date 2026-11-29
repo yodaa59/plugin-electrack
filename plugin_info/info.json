@@ -16,6 +16,7 @@
 	"hasDependency": false,
 	"hasOwnDeamon": false,
 	"maxDependancyInstallTime": 0,
+	"display": "panel",
 	"changelog": "",
 	"documentation": "",
 	"changelog_beta": "",

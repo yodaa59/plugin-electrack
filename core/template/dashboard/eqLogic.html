@@ -1,0 +1,34 @@
+<div class="eqLogic eqLogic-widget allowResize #custom_layout# #eqLogic_class# #class#" data-eqType="#eqType#" data-eqLogic_id="#id#" data-eqLogic_uid="#uid#" data-version="#version#" data-translate-category="#translate_category#" data-category="#category#" data-tags="#tags#" style="width:230px;min-height:170px;#style#">
+	<center class="widget-name">
+		<span class="warning" title="#alert_name#"><i class='#alert_icon#'></i></span>
+		<span class="reportModeVisible">#name_display# <span class="object_name">#object_name#</span></span>
+		<a href="#eqLink#" class="reportModeHidden">#name_display# <span class="object_name">#object_name#</span></a>
+	</center>
+	<div style="text-align:center;padding:2px 6px;">
+		<div class="cmd history cursor" data-type="info" data-subtype="numeric" data-cmd_id="#power_id#" title="{{Puissance actuelle}}">
+			<span class="electrackPower" style="font-size:2em;font-weight:bold;">#power_state#</span> <span style="font-size:1.1em;">W</span>
+		</div>
+		<div style="margin:4px 0;">
+			<span class="cmd history cursor" data-type="info" data-subtype="numeric" data-cmd_id="#energy_day_id#" title="{{Énergie du jour}}"><span class="electrackEnergy">#energy_day_state#</span> kWh</span>
+			<span class="#cost_display#"> &middot; <span class="cmd history cursor" data-type="info" data-subtype="numeric" data-cmd_id="#cost_day_id#" title="{{Coût du jour}}"><span class="electrackCost">#cost_day_state#</span> €</span></span>
+		</div>
+		<div class="#selfsufficiency_display#" style="font-size:0.9em;">{{Autoproduction}} : <span class="cmd history cursor" data-type="info" data-subtype="numeric" data-cmd_id="#selfsufficiency_day_id#"><span class="electrackSelf">#selfsufficiency_day_state#</span> %</span></div>
+		<div style="color:var(--link-color);margin-top:4px;" title="{{Consommation du jour par demi-heure}}">#sparkline#</div>
+	</div>
+	<script>
+		(function() {
+			let root = document.querySelector('.eqLogic[data-eqLogic_uid="#uid#"]')
+			let bind = function(_id, _selector, _decimals) {
+				if (_id == '') return
+				jeedom.cmd.addUpdateFunction(_id, function(_options) {
+					let el = root.querySelector(_selector)
+					if (el) el.textContent = Number(_options.value).toLocaleString(undefined, { maximumFractionDigits: _decimals, minimumFractionDigits: _decimals })
+				})
+			}
+			bind('#power_id#', '.electrackPower', 0)
+			bind('#energy_day_id#', '.electrackEnergy', 2)
+			bind('#cost_day_id#', '.electrackCost', 2)
+			bind('#selfsufficiency_day_id#', '.electrackSelf', 0)
+		})()
+	</script>
+</div>
