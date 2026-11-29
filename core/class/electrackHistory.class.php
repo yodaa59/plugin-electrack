@@ -90,6 +90,9 @@ class electrackHistory {
 			'prevValue' => null,
 			'startTs' => null,
 			'startValue' => null,
+			'baseTs' => null,
+			'baseValue' => null,
+			'pending' => null,
 		);
 		config::save('imports', $jobs, 'electrack');
 	}
@@ -116,17 +119,13 @@ class electrackHistory {
 				SELECT `datetime`, `value` FROM history WHERE cmd_id=:id AND `datetime` >= :from AND `datetime` < :to
 				UNION ALL SELECT `datetime`, `value` FROM historyArch WHERE cmd_id=:id2 AND `datetime` >= :from2 AND `datetime` < :to2) t
 				ORDER BY `datetime`', $params, DB::FETCH_TYPE_ALL);
-			$rows = self::filter($source, $job['kind'], $cmd, $raw, $job['prevTs'], $job['prevValue']);
+			$final = ($to >= $job['end']);
+			$rows = self::filter($source, $job, $cmd, $raw, $final, $jobs[$source_id]);
 			if ($job['startTs'] === null && count($rows) > 0) {
 				$job['startTs'] = strtotime($rows[0]['datetime']);
 				$job['startValue'] = $rows[0]['value'];
 				$jobs[$source_id]['startTs'] = $job['startTs'];
 				$jobs[$source_id]['startValue'] = $job['startValue'];
-			}
-			$final = ($to >= $job['end']);
-			if ($final) {
-				// Jonction avec le premier point déjà traité par la collecte.
-				$rows[] = array('datetime' => date('Y-m-d H:i:s', $job['end']), 'value' => $job['endValue'], 'status' => 0);
 			}
 			$prevTs = $job['prevTs'];
 			$prevValue = $job['prevValue'];
@@ -167,39 +166,50 @@ class electrackHistory {
 	}
 
 	/*
-	 * Normalise les valeurs d'historique comme la collecte : unité, inversion du signe,
-	 * valeurs impossibles écartées, index en recul marqués.
+	 * Normalise les valeurs d'historique comme la collecte : unité, inversion du signe, valeurs
+	 * impossibles écartées ; pour un index, valeur douteuse tranchée par la suivante (gardée en
+	 * attente d'un lot à l'autre dans $_jobOut). Au dernier lot, la jonction avec le premier point de
+	 * la collecte est toujours ajoutée.
 	 */
-	private static function filter($_source, $_kind, $_cmd, $_raw, $_prevTs, $_prevValue) {
+	private static function filter($_source, $_job, $_cmd, $_raw, $_final, &$_jobOut) {
 		$factor = electrackSource::unitFactor($_cmd->getUnite());
-		$sign = ($_kind == 'P' && $_source->getInvert() == 1) ? -1 : 1;
+		$sign = ($_job['kind'] == 'P' && $_source->getInvert() == 1) ? -1 : 1;
 		$maxPower = ($_source->getMax_power() !== null) ? (float) $_source->getMax_power() : (float) electrack::getParam('defaultMaxPower');
-		$rows = array();
-		$prevTs = $_prevTs;
-		$prevValue = $_prevValue;
+		$points = array();
+		if (!empty($_job['pending'])) {
+			$points[] = $_job['pending'];
+		}
 		foreach ($_raw as $row) {
-			if (!is_numeric($row['value'])) {
-				continue;
+			if (is_numeric($row['value'])) {
+				$points[] = array(strtotime($row['datetime']), (float) $row['value'] * $factor * $sign);
 			}
-			$ts = strtotime($row['datetime']);
-			$value = (float) $row['value'] * $factor * $sign;
-			$status = 0;
-			if ($_kind == 'P') {
-				if (abs($value) > $maxPower) {
-					continue;
-				}
-			} elseif ($prevValue !== null && $ts > $prevTs) {
-				if ($value < $prevValue - 0.5) {
-					$status = electrackSource::STATUS_RESET;
-				} elseif (($value - $prevValue) * 3600 / ($ts - $prevTs) > $maxPower) {
-					continue;
+		}
+		$rows = array();
+		if ($_job['kind'] == 'P') {
+			foreach ($points as $point) {
+				if (abs($point[1]) <= $maxPower) {
+					$rows[] = array('datetime' => date('Y-m-d H:i:s', $point[0]), 'value' => $point[1], 'status' => 0);
 				}
 			}
-			if ($prevTs === null || $ts > $prevTs) {
-				$prevTs = $ts;
-				$prevValue = $value;
+		} else {
+			$baseTs = $_job['baseTs'] ?? null;
+			$baseValue = $_job['baseValue'] ?? null;
+			$result = electrackSource::classifyIndex($points, $baseTs, $baseValue, $maxPower);
+			foreach ($result['rows'] as $row) {
+				if ($row[2] == electrackSource::STATUS_ABERRANT) {
+					continue;
+				}
+				$rows[] = array('datetime' => date('Y-m-d H:i:s', $row[0]), 'value' => $row[1], 'status' => $row[2]);
+				$baseTs = $row[0];
+				$baseValue = $row[1];
 			}
-			$rows[] = array('datetime' => $row['datetime'], 'value' => $value, 'status' => $status);
+			$_jobOut['baseTs'] = $baseTs;
+			$_jobOut['baseValue'] = $baseValue;
+			$_jobOut['pending'] = $result['pending'];
+		}
+		if ($_final) {
+			// Jonction avec le premier point déjà traité par la collecte.
+			$rows[] = array('datetime' => date('Y-m-d H:i:s', $_job['end']), 'value' => $_job['endValue'], 'status' => 0);
 		}
 		return $rows;
 	}
