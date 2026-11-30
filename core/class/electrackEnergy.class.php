@@ -92,17 +92,17 @@ class electrackEnergy {
 			'id' => $_source->getId(),
 			'kind' => $_kind,
 			'aberrant' => electrackSource::STATUS_ABERRANT,
-			'from' => date('Y-m-d H:i:s', ($prevTs === null) ? 0 : $prevTs),
-			'limit' => date('Y-m-d H:i:s', $_limit),
+			'from' => electrack::rawDate(($prevTs === null) ? 0 : $prevTs),
+			'limit' => electrack::rawDate($_limit),
 		), DB::FETCH_TYPE_ALL);
 		if (!is_array($rows) || count($rows) == 0) {
 			return 0;
 		}
-		$first = ($prevTs === null) ? array(strtotime($rows[0]['datetime']), (float) $rows[0]['value']) : null;
+		$first = ($prevTs === null) ? array(electrack::rawTs($rows[0]['datetime']), (float) $rows[0]['value']) : null;
 		list($acc, $peaks) = self::integrate($_source, $_kind, $rows, $prevTs, $prevValue);
 		DB::beginTransaction();
 		try {
-			self::writeSlots($_source, $acc, $peaks, $_days);
+			self::writeSlots($_source, $acc, $peaks, $_days, $_kind);
 			DB::Prepare('INSERT INTO electrack_state (source_id, kind, last_ts, last_value, first_ts, first_value) VALUES (:id, :kind, :ts, :value, :fts, :fvalue)
 				ON DUPLICATE KEY UPDATE last_ts=VALUES(last_ts), last_value=VALUES(last_value), first_ts=IFNULL(first_ts, VALUES(first_ts)), first_value=IFNULL(first_value, VALUES(first_value))', array(
 				'id' => $_source->getId(),
@@ -133,7 +133,7 @@ class electrackEnergy {
 		$acc = array();
 		$peaks = array(); // [flux][jour] => [puissance W, instant]
 		foreach ($_rows as $row) {
-			$ts = strtotime($row['datetime']);
+			$ts = electrack::rawTs($row['datetime']);
 			$value = (float) $row['value'];
 			if ($_prevTs === null) {
 				$_prevTs = $ts;
@@ -145,7 +145,10 @@ class electrackEnergy {
 				continue;
 			}
 			if ($_kind == 'E') {
-				if (($row['status'] ?? 0) == electrackSource::STATUS_RESET || $value < $_prevValue) {
+				// Un léger recul (≤ 0,5 Wh, arrondi de l'appareil) est toléré : énergie nulle, pas une remise à zéro.
+				if (($row['status'] ?? 0) != electrackSource::STATUS_RESET && $value < $_prevValue && $value >= $_prevValue - 0.5) {
+					$energy = 0;
+				} elseif (($row['status'] ?? 0) == electrackSource::STATUS_RESET || $value < $_prevValue) {
 					// Remise à zéro : la nouvelle valeur est l'énergie depuis la remise à zéro,
 					// sauf si elle est impossible (changement de compteur : nouvelle base).
 					$energy = ($value * 3600 / $dt <= $maxPower) ? $value : 0;
@@ -168,26 +171,12 @@ class electrackEnergy {
 			$_prevTs = $ts;
 			$_prevValue = $value;
 		}
-		// Sans puissance mesurée (index seul), le pic est la plus forte moyenne sur 30 minutes.
-		if ($_kind == 'E') {
-			foreach ($acc as $flow => $slots) {
-				foreach ($slots as $slot => $data) {
-					if ($data[1] < self::SLOT / 2) {
-						continue; // pas trop partiel pour être représentatif
-					}
-					$power = $data[0] * 3600 / $data[1];
-					$day = date('Y-m-d', $slot);
-					if (!isset($peaks[$flow][$day]) || $power > $peaks[$flow][$day][0]) {
-						$peaks[$flow][$day] = array($power, $slot);
-					}
-				}
-			}
-		}
+		// Index seul : pics calculés à l'enregistrement (writeSlots), sur les demi-heures complètes.
 		return array($acc, $peaks);
 	}
 
 	/* Ajoute énergies, coûts et pics aux tables ; complète $_days avec les jours modifiés. */
-	public static function writeSlots($_source, $_acc, $_peaks, &$_days) {
+	public static function writeSlots($_source, $_acc, $_peaks, &$_days, $_kind = 'P') {
 		foreach ($_peaks as $flow => $days) {
 			foreach ($days as $day => $peak) {
 				DB::Prepare('INSERT INTO electrack_peak (source_id, flow, day, peak, `at`) VALUES (:id, :flow, :day, :peak, :at)
@@ -212,6 +201,30 @@ class electrackEnergy {
 					'max' => self::SLOT,
 				), DB::FETCH_TYPE_ROW);
 				$_days[date('Y-m-d', $slot)] = true;
+			}
+		}
+		if ($_kind == 'E') {
+			self::indexPeaks($_source, $_acc);
+		}
+	}
+
+	/*
+	 * Index seul : le pic est la plus forte moyenne sur 30 minutes. Un passage du cron ne couvre
+	 * que quelques minutes d'une demi-heure : le calcul se fait sur les demi-heures enregistrées.
+	 */
+	private static function indexPeaks($_source, $_acc) {
+		foreach ($_acc as $flow => $slots) {
+			foreach (array_keys($slots) as $slot) {
+				$row = DB::Prepare('SELECT energy, coverage FROM electrack_energy WHERE source_id=:id AND flow=:flow AND slot=:slot',
+					array('id' => $_source->getId(), 'flow' => $flow, 'slot' => date('Y-m-d H:i:s', $slot)), DB::FETCH_TYPE_ROW);
+				if (!is_array($row) || $row['coverage'] < self::SLOT / 2) {
+					continue; // trop partielle pour être représentative
+				}
+				DB::Prepare('INSERT INTO electrack_peak (source_id, flow, day, peak, `at`) VALUES (:id, :flow, :day, :peak, :at)
+					ON DUPLICATE KEY UPDATE `at` = IF(VALUES(peak) > peak, VALUES(`at`), `at`), peak = GREATEST(peak, VALUES(peak))', array(
+					'id' => $_source->getId(), 'flow' => $flow, 'day' => date('Y-m-d', $slot),
+					'peak' => round($row['energy'] * 3600 / $row['coverage']), 'at' => date('Y-m-d H:i:s', $slot),
+				), DB::FETCH_TYPE_ROW);
 			}
 		}
 	}

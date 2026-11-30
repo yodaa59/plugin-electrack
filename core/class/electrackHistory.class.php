@@ -30,14 +30,20 @@ class electrackHistory {
 		return ($_source->getEnergy_cmd_id() !== null) ? 'E' : 'P';
 	}
 
-	/* Limite haute de l'import : premier point traité (ou maintenant si rien n'est encore traité). */
+	/*
+	 * Limite haute de l'import : premier point traité de la source, toutes mesures confondues
+	 * (une puissance déjà comptée avant l'ajout d'un index ne doit pas l'être une seconde fois).
+	 * La valeur n'est connue que si ce premier point est de la mesure importée ; null sinon.
+	 */
 	private static function firstPoint($_source, $_kind) {
-		$state = DB::Prepare('SELECT first_ts, first_value FROM electrack_state WHERE source_id=:id AND kind=:kind',
-			array('id' => $_source->getId(), 'kind' => $_kind), DB::FETCH_TYPE_ROW);
-		if (is_array($state) && $state['first_ts'] !== null) {
-			return array((int) $state['first_ts'], (float) $state['first_value']);
+		$result = null;
+		foreach (DB::Prepare('SELECT kind, first_ts, first_value FROM electrack_state WHERE source_id=:id AND first_ts IS NOT NULL',
+			array('id' => $_source->getId()), DB::FETCH_TYPE_ALL) as $state) {
+			if ($result === null || (int) $state['first_ts'] < $result[0] || ((int) $state['first_ts'] == $result[0] && $state['kind'] == $_kind)) {
+				$result = array((int) $state['first_ts'], ($state['kind'] == $_kind) ? (float) $state['first_value'] : null);
+			}
 		}
-		return null;
+		return $result;
 	}
 
 	/* Historique Jeedom disponible avant le premier point traité. */
@@ -79,6 +85,10 @@ class electrackHistory {
 		$jobs = config::byKey('imports', 'electrack', array());
 		if (!is_array($jobs)) {
 			$jobs = array();
+		}
+		// Relancer un import en cours ajouterait une seconde fois les semaines déjà importées.
+		if (isset($jobs[$_source->getId()])) {
+			throw new Exception(__('L\'import de l\'historique de cet appareil est déjà en cours', __FILE__));
 		}
 		$first = self::firstPoint($_source, $info['kind']);
 		$jobs[$_source->getId()] = array(
@@ -158,7 +168,7 @@ class electrackHistory {
 			$final = ($to >= $job['end']);
 			$rows = self::filter($source, $job, $cmd, $raw, $final, $jobs[$source_id]);
 			if ($job['startTs'] === null && count($rows) > 0) {
-				$job['startTs'] = strtotime($rows[0]['datetime']);
+				$job['startTs'] = electrack::rawTs($rows[0]['datetime']);
 				$job['startValue'] = $rows[0]['value'];
 				$jobs[$source_id]['startTs'] = $job['startTs'];
 				$jobs[$source_id]['startValue'] = $job['startValue'];
@@ -168,7 +178,7 @@ class electrackHistory {
 			list($acc, $peaks) = electrackEnergy::integrate($source, $job['kind'], $rows, $prevTs, $prevValue);
 			DB::beginTransaction();
 			try {
-				electrackEnergy::writeSlots($source, $acc, $peaks, $days);
+				electrackEnergy::writeSlots($source, $acc, $peaks, $days, $job['kind']);
 				if ($final && $job['startTs'] !== null) {
 					// Le premier point traité recule : un nouvel import ne reprendra pas cette période.
 					DB::Prepare('UPDATE electrack_state SET first_ts=:ts, first_value=:v WHERE source_id=:id AND kind=:kind',
@@ -188,6 +198,9 @@ class electrackHistory {
 				$jobs[$source_id]['prevTs'] = $prevTs;
 				$jobs[$source_id]['prevValue'] = $prevValue;
 			}
+			// Progression enregistrée source par source : un arrêt en cours de passage ne fait
+			// pas réimporter (et compter deux fois) un lot déjà écrit.
+			config::save('imports', $jobs, 'electrack');
 		}
 		config::save('imports', $jobs, 'electrack');
 		foreach (array_keys($days) as $day) {
@@ -224,7 +237,7 @@ class electrackHistory {
 		if ($_job['kind'] == 'P') {
 			foreach ($points as $point) {
 				if (abs($point[1]) <= $maxPower) {
-					$rows[] = array('datetime' => date('Y-m-d H:i:s', $point[0]), 'value' => $point[1], 'status' => 0);
+					$rows[] = array('datetime' => electrack::rawDate($point[0]), 'value' => $point[1], 'status' => 0);
 				}
 			}
 		} else {
@@ -235,7 +248,7 @@ class electrackHistory {
 				if ($row[2] == electrackSource::STATUS_ABERRANT) {
 					continue;
 				}
-				$rows[] = array('datetime' => date('Y-m-d H:i:s', $row[0]), 'value' => $row[1], 'status' => $row[2]);
+				$rows[] = array('datetime' => electrack::rawDate($row[0]), 'value' => $row[1], 'status' => $row[2]);
 				$baseTs = $row[0];
 				$baseValue = $row[1];
 			}
@@ -243,9 +256,9 @@ class electrackHistory {
 			$_jobOut['baseValue'] = $baseValue;
 			$_jobOut['pending'] = $result['pending'];
 		}
-		if ($_final) {
+		if ($_final && $_job['endValue'] !== null) {
 			// Jonction avec le premier point déjà traité par la collecte.
-			$rows[] = array('datetime' => date('Y-m-d H:i:s', $_job['end']), 'value' => $_job['endValue'], 'status' => 0);
+			$rows[] = array('datetime' => electrack::rawDate($_job['end']), 'value' => $_job['endValue'], 'status' => 0);
 		}
 		return $rows;
 	}

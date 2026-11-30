@@ -74,7 +74,7 @@ class electrackHints {
 				WHERE source_id=:id AND kind="P" AND status<>:aberrant AND `datetime` > :from', array(
 				'id' => $source->getId(), 'min1' => self::INVERT_MIN_W, 'min2' => self::INVERT_MIN_W,
 				'aberrant' => electrackSource::STATUS_ABERRANT,
-				'from' => date('Y-m-d H:i:s', time() - self::INVERT_HOURS * 3600),
+				'from' => electrack::rawDate(time() - self::INVERT_HOURS * 3600),
 			), DB::FETCH_TYPE_ROW);
 			$neg = (int) ($row['neg'] ?? 0);
 			$pos = (int) ($row['pos'] ?? 0);
@@ -232,13 +232,18 @@ class electrackHints {
 		if (count($pending) == 0) {
 			return;
 		}
-		config::remove('invertPending', 'electrack');
 		foreach ($pending as $source_id => $invert) {
 			$source = electrackSource::byId($source_id);
+			if (is_object($source)) {
+				$since = self::invertSource($source, $invert);
+			}
+			// Retirée seulement une fois faite : jusque-là, le formulaire ne peut pas changer « inverser ».
+			$left = self::pendingInverts();
+			unset($left[$source_id]);
+			count($left) ? config::save('invertPending', $left, 'electrack') : config::remove('invertPending', 'electrack');
 			if (!is_object($source)) {
 				continue;
 			}
-			$since = self::invertSource($source, $invert);
 			log::add('electrack', 'info', $source->getDisplayName() . ' : ' . __('mesure inversée', __FILE__) . (($since !== null) ? ', ' . __('énergie recalculée depuis le', __FILE__) . ' ' . date('d/m/Y H:i', $since) : ''));
 		}
 	}
@@ -264,9 +269,9 @@ class electrackHints {
 		}
 		// Recalcul à partir de la première demi-heure entière couverte par les mesures conservées.
 		$slot = electrackEnergy::SLOT;
-		$from = (intdiv(strtotime($first['d']), $slot) + 1) * $slot;
+		$from = (intdiv(electrack::rawTs($first['d']), $slot) + 1) * $slot;
 		$before = DB::Prepare('SELECT `datetime`, value FROM electrack_raw WHERE source_id=:id AND kind="P" AND status<>:aberrant AND `datetime` < :from ORDER BY `datetime` DESC LIMIT 1',
-			array('id' => $id, 'aberrant' => electrackSource::STATUS_ABERRANT, 'from' => date('Y-m-d H:i:s', $from)), DB::FETCH_TYPE_ROW);
+			array('id' => $id, 'aberrant' => electrackSource::STATUS_ABERRANT, 'from' => electrack::rawDate($from)), DB::FETCH_TYPE_ROW);
 		if ((int) $state['last_ts'] < $from) {
 			// Rien de traité dans la période : seule la dernière valeur de référence change de signe.
 			DB::Prepare('UPDATE electrack_state SET last_value=-last_value WHERE source_id=:id AND kind="P"', array('id' => $id), DB::FETCH_TYPE_ROW);
@@ -277,7 +282,7 @@ class electrackHints {
 			DB::Prepare('DELETE FROM electrack_energy WHERE source_id=:id AND slot >= :from', array('id' => $id, 'from' => date('Y-m-d H:i:s', $from)), DB::FETCH_TYPE_ROW);
 			DB::Prepare('DELETE FROM electrack_peak WHERE source_id=:id AND day >= :day', array('id' => $id, 'day' => date('Y-m-d', $from)), DB::FETCH_TYPE_ROW);
 			DB::Prepare('UPDATE electrack_state SET last_ts=:ts, last_value=:value WHERE source_id=:id AND kind="P"',
-				array('id' => $id, 'ts' => strtotime($before['datetime']), 'value' => $before['value']), DB::FETCH_TYPE_ROW);
+				array('id' => $id, 'ts' => electrack::rawTs($before['datetime']), 'value' => $before['value']), DB::FETCH_TYPE_ROW);
 			DB::commit();
 		} catch (Throwable $e) {
 			DB::rollBack();

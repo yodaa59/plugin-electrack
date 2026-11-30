@@ -33,7 +33,7 @@ require_once __DIR__ . '/electrackHints.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 8;
+	const DB_VERSION = 9;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -69,6 +69,49 @@ class electrack extends eqLogic {
 	);
 
 	/*     * ***********************Configuration*************************** */
+
+	/*
+	 * Les mesures brutes sont datées en UTC : en heure locale, l'heure répétée du passage à
+	 * l'heure d'hiver (deux fois 2 h 30) serait ambiguë. Tranches, jours et mois restent locaux.
+	 */
+	public static function rawDate($_ts) {
+		return gmdate('Y-m-d H:i:s', $_ts);
+	}
+
+	public static function rawTs($_datetime) {
+		return strtotime($_datetime . ' UTC');
+	}
+
+	/* Migration 9 : dates des mesures brutes de l'heure locale vers UTC (copie, puis échange des tables). */
+	private static function migrateRawToUtc() {
+		$range = DB::Prepare('SELECT MIN(`datetime`) mi, MAX(`datetime`) ma FROM electrack_raw', array(), DB::FETCH_TYPE_ROW);
+		if (!is_array($range) || $range['mi'] === null) {
+			return;
+		}
+		DB::Prepare('DROP TABLE IF EXISTS electrack_raw_utc', array(), DB::FETCH_TYPE_ROW);
+		DB::Prepare('CREATE TABLE electrack_raw_utc LIKE electrack_raw', array(), DB::FETCH_TYPE_ROW);
+		// Une copie par période de décalage constant (entre deux changements d'heure).
+		$from = strtotime($range['mi']);
+		$to = strtotime($range['ma']) + 1;
+		$zone = new DateTimeZone(date_default_timezone_get());
+		$bounds = array($from);
+		foreach ($zone->getTransitions($from, $to) as $i => $transition) {
+			if ($i > 0) {
+				$bounds[] = $transition['ts'];
+			}
+		}
+		$bounds[] = $to;
+		for ($i = 0; $i + 1 < count($bounds); $i++) {
+			$offset = $zone->getOffset(new DateTime('@' . $bounds[$i]));
+			DB::Prepare('INSERT IGNORE INTO electrack_raw_utc (source_id, kind, `datetime`, `value`, status)
+				SELECT source_id, kind, `datetime` - INTERVAL :offset SECOND, `value`, status FROM electrack_raw
+				WHERE `datetime` >= :from AND `datetime` < :to', array(
+				'offset' => $offset, 'from' => date('Y-m-d H:i:s', $bounds[$i]), 'to' => date('Y-m-d H:i:s', $bounds[$i + 1]),
+			), DB::FETCH_TYPE_ROW);
+		}
+		DB::Prepare('RENAME TABLE electrack_raw TO electrack_raw_old, electrack_raw_utc TO electrack_raw', array(), DB::FETCH_TYPE_ROW);
+		DB::Prepare('DROP TABLE electrack_raw_old', array(), DB::FETCH_TYPE_ROW);
+	}
 
 	public static function getParam($_key) {
 		$value = config::byKey($_key, __CLASS__, '');
@@ -261,6 +304,10 @@ class electrack extends eqLogic {
 			}
 			config::save('dbVersion', 8, __CLASS__);
 		}
+		if ($version < 9) {
+			self::migrateRawToUtc();
+			config::save('dbVersion', 9, __CLASS__);
+		}
 	}
 
 	/* Supprime toutes les données du plugin (désinstallation). */
@@ -362,7 +409,8 @@ class electrack extends eqLogic {
 			}
 			$now = time();
 			$ts = (!empty($_options['datetime'])) ? strtotime($_options['datetime']) : false;
-			if ($ts === false) {
+			// Date absente ou dans le futur (horloge d'un module fausse) : l'heure de réception.
+			if ($ts === false || $ts > $now) {
 				$ts = $now;
 			}
 			$key = self::bufferKey((int) $_options['event_id'], intdiv($now, self::BUCKET));
@@ -460,9 +508,26 @@ class electrack extends eqLogic {
 			log::add(__CLASS__, 'error', __('Erreur lors de la purge :', __FILE__) . ' ' . $e->getMessage());
 		}
 		try {
+			self::purgeOrphans();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la purge :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
 			electrackHints::notify();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la recherche de réglages à corriger :', __FILE__) . ' ' . $e->getMessage());
+		}
+	}
+
+	/* Données d'une source supprimée pendant un calcul (le calcul a pu les réécrire après la suppression). */
+	public static function purgeOrphans() {
+		$ids = array_map('intval', array_column(DB::Prepare('SELECT id FROM electrack_source', array(), DB::FETCH_TYPE_ALL), 'id'));
+		foreach (array('electrack_raw', 'electrack_energy', 'electrack_day', 'electrack_month', 'electrack_state', 'electrack_peak', 'electrack_source_group') as $table) {
+			foreach (DB::Prepare('SELECT DISTINCT source_id FROM ' . $table, array(), DB::FETCH_TYPE_ALL) as $row) {
+				if (!in_array((int) $row['source_id'], $ids)) {
+					DB::Prepare('DELETE FROM ' . $table . ' WHERE source_id=:id', array('id' => $row['source_id']), DB::FETCH_TYPE_ROW);
+				}
+			}
 		}
 	}
 
@@ -578,7 +643,7 @@ class electrack extends eqLogic {
 					$status = electrackSource::STATUS_ABERRANT;
 					log::add(__CLASS__, 'warning', $name . ' : ' . __('puissance aberrante ignorée', __FILE__) . ' (' . $value . ' W, ' . date('Y-m-d H:i:s', $ts) . ')');
 				}
-				$rows[] = array((int) $_source->getId(), 'P', date('Y-m-d H:i:s', $ts), $value, $status);
+				$rows[] = array((int) $_source->getId(), 'P', self::rawDate($ts), $value, $status);
 			}
 			return $rows;
 		}
@@ -588,7 +653,7 @@ class electrack extends eqLogic {
 		$last = DB::Prepare('SELECT `datetime`, `value` FROM electrack_raw
 			WHERE source_id=:source_id AND kind="E" AND status<>:aberrant ORDER BY `datetime` DESC LIMIT 1',
 			array('source_id' => $_source->getId(), 'aberrant' => electrackSource::STATUS_ABERRANT), DB::FETCH_TYPE_ROW);
-		$prevTs = is_array($last) ? strtotime($last['datetime']) : null;
+		$prevTs = is_array($last) ? self::rawTs($last['datetime']) : null;
 		$prevValue = is_array($last) ? (float) $last['value'] : null;
 		$pendingKey = 'electrack::pendingE::' . $_source->getId();
 		$pending = cache::byKey($pendingKey)->getValue(null);
@@ -613,7 +678,7 @@ class electrack extends eqLogic {
 			} elseif ($status == electrackSource::STATUS_ABERRANT) {
 				log::add(__CLASS__, 'warning', $name . ' : ' . __('index aberrant ignoré', __FILE__) . ' (' . $value . ' Wh, ' . date('Y-m-d H:i:s', $ts) . ')');
 			}
-			$rows[] = array((int) $_source->getId(), 'E', date('Y-m-d H:i:s', $ts), $value, $status);
+			$rows[] = array((int) $_source->getId(), 'E', self::rawDate($ts), $value, $status);
 		}
 		return $rows;
 	}
@@ -638,7 +703,7 @@ class electrack extends eqLogic {
 
 	/* Purge des mesures brutes au-delà de la durée de conservation, par petits lots. */
 	public static function purge() {
-		$limit = date('Y-m-d H:i:s', strtotime('-' . (int) self::getParam('rawRetention') . ' days'));
+		$limit = self::rawDate(strtotime('-' . (int) self::getParam('rawRetention') . ' days'));
 		for ($i = 0; $i < 200; $i++) {
 			DB::Prepare('DELETE FROM electrack_raw WHERE `datetime` < :limit LIMIT 5000', array('limit' => $limit), DB::FETCH_TYPE_ROW);
 			$left = DB::Prepare('SELECT 1 FROM electrack_raw WHERE `datetime` < :limit LIMIT 1', array('limit' => $limit), DB::FETCH_TYPE_ROW);
@@ -766,9 +831,12 @@ class electrack extends eqLogic {
 				}
 				$last = DB::Prepare('SELECT `datetime`, `value`, status FROM electrack_raw WHERE source_id=:id AND kind=:kind ORDER BY `datetime` DESC LIMIT 1',
 					array('id' => $source->getId(), 'kind' => $kind), DB::FETCH_TYPE_ROW);
+				if (is_array($last)) {
+					$last['datetime'] = date('Y-m-d H:i:s', self::rawTs($last['datetime']));
+				}
 				$info['lastRaw'] = is_array($last) ? $last : null;
 				$info['anomalies24h'] = (int) DB::Prepare('SELECT COUNT(*) n FROM electrack_raw WHERE source_id=:id AND kind=:kind AND status<>0 AND `datetime` > :since',
-					array('id' => $source->getId(), 'kind' => $kind, 'since' => date('Y-m-d H:i:s', time() - 86400)), DB::FETCH_TYPE_ROW)['n'];
+					array('id' => $source->getId(), 'kind' => $kind, 'since' => self::rawDate(time() - 86400)), DB::FETCH_TYPE_ROW)['n'];
 				$item['kinds'][$kind] = $info;
 			}
 			$item['history'] = electrackHistory::available($source);
