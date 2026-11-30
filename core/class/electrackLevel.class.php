@@ -474,6 +474,15 @@ class electrackLevel {
 		if (!in_array($_level, self::LEVELS)) {
 			throw new Exception(__('Niveau inconnu', __FILE__));
 		}
+		$exists = array(
+			'object' => function ($k) { return is_object(jeeObject::byId($k)); },
+			'type' => function ($k) { return is_array(DB::Prepare('SELECT id FROM electrack_type WHERE id=:id', array('id' => $k), DB::FETCH_TYPE_ROW)); },
+			'category' => function ($k) { return isset(jeedom::getConfiguration('eqLogic:category')[$k]); },
+			'group' => function ($k) { return is_array(DB::Prepare('SELECT id FROM electrack_group WHERE id=:id', array('id' => $k), DB::FETCH_TYPE_ROW)); },
+		);
+		if (!$exists[$_level]($_key)) {
+			throw new Exception(__('Pièce, type, catégorie ou groupe introuvable', __FILE__));
+		}
 		foreach (eqLogic::byType('electrack') as $eqLogic) {
 			if ($eqLogic->getConfiguration('level') == $_level && $eqLogic->getConfiguration('level_key') == $_key) {
 				return $eqLogic;

@@ -788,7 +788,14 @@ class electrack extends eqLogic {
 
 	public function preRemove() {
 		if ($this->getConfiguration('level') == 'group') {
-			electrackLevel::removeGroup($this->getConfiguration('level_key'));
+			// Le groupe n'est supprimé que si aucun autre équipement ne le suit (copie d'un équipement).
+			$others = array_filter(eqLogic::byType('electrack'), function ($eqLogic) {
+				return $eqLogic->getId() != $this->getId() && $eqLogic->getConfiguration('level') == 'group'
+					&& $eqLogic->getConfiguration('level_key') == $this->getConfiguration('level_key');
+			});
+			if (count($others) == 0) {
+				electrackLevel::removeGroup($this->getConfiguration('level_key'));
+			}
 		}
 		$sources = electrackSource::byEqLogicId($this->getId());
 		foreach ($sources as $source) {

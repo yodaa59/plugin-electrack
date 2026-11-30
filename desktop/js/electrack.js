@@ -76,7 +76,7 @@ function addCmdToTable(_cmd) {
     id: $('.eqLogicAttr[data-l1key=id]').value(),
     filter: { type: 'info' },
     error: function (error) {
-      $('#div_alert').showAlert({ message: error.message, level: 'danger' })
+      jeedomUtils.showAlert({ message: error.message, level: 'danger' })
     },
     success: function (result) {
       tr.find('.cmdAttr[data-l1key=value]').append(result)
@@ -94,7 +94,7 @@ var electrack = {
   roles: {},
   taxonomy: { types: [], groups: [], categories: {}, objects: [] },
   discovered: [],
-  ajax: function(_action, _data, _success, _async) {
+  ajax: function(_action, _data, _success, _async, _error) {
     _data = _data || {}
     _data.action = _action
     domUtils.ajax({
@@ -106,10 +106,12 @@ var electrack = {
       global: false,
       error: function(error) {
         jeedomUtils.showAlert({ message: error.message, level: 'danger' })
+        if (typeof _error === 'function') _error()
       },
       success: function(data) {
         if (data.state != 'ok') {
           jeedomUtils.showAlert({ message: data.result, level: 'danger' })
+          if (typeof _error === 'function') _error()
           return
         }
         if (typeof _success === 'function') {
@@ -142,6 +144,13 @@ function printEqLogic(_eqLogic) {
   document.querySelector('#table_electrackEnergy tbody').innerHTML = ''
   document.getElementById('div_electrackBalance').innerHTML = ''
   document.getElementById('div_electrackDiscover').style.display = 'none'
+  // Rien ne doit passer d'un équipement à l'autre (Jeedom ne recharge pas la page entre deux).
+  electrack.contractDirty = false
+  electrack.contractInfo = null
+  for (const id of ['div_electrackTariffs', 'div_electrackOfferForm', 'div_electrackCompare', 'div_electrackOffers', 'div_electrackHints', 'div_electrackContractSummary']) {
+    document.getElementById(id).innerHTML = ''
+  }
+  document.getElementById('sel_electrackContractKind').value = ''
   const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
   const isLevel = (_eqLogic.configuration && _eqLogic.configuration.level && _eqLogic.configuration.level != '')
   // Le niveau n'est pas un champ du formulaire : retenu pour la sauvegarde.
@@ -155,6 +164,8 @@ function printEqLogic(_eqLogic) {
   for (const id of ['bt_electrackSourcesTab', 'bt_electrackContractTab', 'bt_electrackEnergyTab']) {
     document.getElementById(id).closest('li').style.display = isLevel ? 'none' : ''
   }
+  // Dupliquer un équipement de niveau n'a pas de sens (il suivrait la même pièce ou le même groupe).
+  document.querySelectorAll('.eqLogicAction[data-action="copy"]').forEach(el => el.style.display = isLevel ? 'none' : '')
   // Onglet Commandes : équipements de niveau et mode avancé.
   document.querySelectorAll('.electrackTechTab').forEach(li => li.style.display = (isLevel || electrackAdvanced) ? '' : 'none')
   // Jeedom ouvre ensuite le premier onglet de la liste (« Mes appareils », masqué pour un
@@ -197,12 +208,19 @@ function saveEqLogic(_eqLogic) {
   document.querySelectorAll('#table_electrackSources tbody tr.electrackSource').forEach(function(tr) {
     sources.push(tr.getJeeValues('.sourceAttr')[0])
   })
-  electrack.ajax('saveSources', { eqLogic_id: _eqLogic.id, sources: JSON.stringify(sources) }, null, false)
-  electrackSaveContractNow()
+  // En cas d'échec, la sauvegarde s'arrête là : le message reste affiché et rien n'est perdu.
+  let failed = false
+  electrack.ajax('saveSources', { eqLogic_id: _eqLogic.id, sources: JSON.stringify(sources) }, null, false, () => failed = true)
+  if (failed || electrackSaveContractNow() === false) {
+    jeeFrontEnd.modifyWithoutSave = true
+    throw new Error('electrack : sauvegarde interrompue')
+  }
   return _eqLogic
 }
 
-function electrackLoadSources() {
+/* Au premier affichage, le formulaire est propre ; après une suggestion appliquée, une saisie en cours reste signalée. */
+function electrackLoadSources(_keepModified) {
+  let modified = _keepModified ? jeeFrontEnd.modifyWithoutSave : false
   electrack.ajax('getSources', { eqLogic_id: electrack.eqLogicId() }, function(result) {
     electrack.roles = result.roles
     electrack.taxonomy = result.taxonomy
@@ -212,7 +230,8 @@ function electrackLoadSources() {
     electrackSortSources()
     electrackApplyPendingInverts(result.invertPending)
     electrackRenderHints(result.hints)
-    jeeFrontEnd.modifyWithoutSave = false
+    // Une saisie faite pendant le chargement (autre onglet) reste signalée.
+    jeeFrontEnd.modifyWithoutSave = modified
   })
 }
 
@@ -257,7 +276,7 @@ document.getElementById('div_electrackHints').addEventListener('click', function
     jeedomUtils.showAlert({ message: (result.type == 'invert')
       ? '{{C\'est noté : le signe sera corrigé dans les 5 minutes, et l\'énergie des derniers jours recalculée.}}'
       : '{{C\'est fait : l\'appareil est maintenant branché sur ce circuit.}}', level: 'success' })
-    electrackLoadSources()
+    electrackLoadSources(true)
   })
 })
 
@@ -374,7 +393,7 @@ function electrackRenderSummary(_key) {
   let parts = []
   for (const kind of ['power', 'energy']) {
     if (source[kind + '_value'] !== null && source[kind + '_value'] !== undefined && source[kind + '_value'] !== '' && editor.querySelector('.sourceAttr[data-l1key="' + kind + '_cmd_id"]').value != '') {
-      parts.push(electrackLiveText({ value: source[kind + '_value'], unit: source[kind + '_unit'] }))
+      parts.push(electrack.escape(electrackLiveText({ value: source[kind + '_value'], unit: source[kind + '_unit'] })))
     }
   }
   summary.querySelector('.electrackLive').innerHTML = (parts.length > 0) ? parts.join(' · ') : '<span class="text-muted">-</span>'
@@ -455,7 +474,7 @@ document.getElementById('sourcestab').addEventListener('click', function(event) 
     }
     jeeDialog.confirm('{{Retirer cet appareil ? Ses mesures enregistrées seront supprimées.}}', function(result) {
       if (result) {
-        electrack.ajax('removeSource', { id: id }, remove)
+        electrack.ajax('removeSource', { eqLogic_id: electrack.eqLogicId(), id: id }, remove)
       }
     })
     return
@@ -516,6 +535,7 @@ function electrackAddPicked() {
 document.getElementById('bt_electrackHealthRefresh').addEventListener('click', electrackLoadHealth)
 
 function electrackLoadHealth() {
+  if (electrack.eqLogicId() == '') return // équipement pas encore affiché
   electrack.ajax('health', { eqLogic_id: electrack.eqLogicId() }, function(result) {
     let cron = result.cron
     let span = document.getElementById('span_electrackCron')
@@ -577,6 +597,7 @@ function electrackEuro(_value) {
 }
 
 function electrackLoadEnergy() {
+  if (electrack.eqLogicId() == '') return // équipement pas encore affiché
   electrackLoadHealth()
   electrack.ajax('tree', { eqLogic_id: electrack.eqLogicId(), period: document.getElementById('sel_electrackPeriod').value }, function(tree) {
     // Bilan du compteur : n'affiche que ce qui existe
@@ -754,6 +775,7 @@ electrack.contractTemplates = {}
 document.getElementById('bt_electrackContractTab').addEventListener('click', electrackLoadContract)
 
 function electrackLoadContract() {
+  if (electrack.eqLogicId() == '') return // équipement pas encore affiché
   electrack.ajax('getContract', { eqLogic_id: electrack.eqLogicId() }, function(result) {
     electrack.contractTemplates = result.templates
     electrack.contractInfo = result
@@ -826,7 +848,7 @@ function electrackContractVisibility() {
   document.querySelector('.electrackTempoCmd').style.display = (source == 'cmd') ? '' : 'none'
   document.getElementById('span_electrackTempoOnline').style.display = (source == 'online') ? '' : 'none'
   let candidates = ((electrack.contractInfo || {}).tempoCmds || []).filter(c => c.human != document.getElementById('in_electrackTempoCmd').value)
-  document.getElementById('span_electrackTempoCandidates').innerHTML = candidates.map(c => '{{Trouvée}} : <a class="cursor bt_electrackUseTempoCmd" data-human="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + '</a> ({{aujourd\'hui}} ' + c.color + ')').join('<br>')
+  document.getElementById('span_electrackTempoCandidates').innerHTML = candidates.map(c => '{{Trouvée}} : <a class="cursor bt_electrackUseTempoCmd" data-human="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + '</a> ({{aujourd\'hui}} ' + electrack.escape(c.color) + ')').join('<br>')
 }
 
 /* Toute modification de l'onglet sera enregistrée avec le bouton Sauvegarder du compteur. */
@@ -852,16 +874,42 @@ document.getElementById('contracttab').addEventListener('click', function(event)
   }
 })
 
+/* Changer de type de contrat repart de zéro : confirmation si des prix sont déjà saisis. */
+document.getElementById('sel_electrackContractKind').addEventListener('focus', function() {
+  this.setAttribute('data-previous', this.value)
+})
+
 document.getElementById('sel_electrackContractKind').addEventListener('change', function() {
+  let select = this
+  let previous = select.getAttribute('data-previous') || ''
+  if (previous == '' || document.querySelectorAll('#div_electrackTariffs .electrackTariff').length == 0) {
+    electrackChangeContractKind(select)
+    return
+  }
+  let message = (select.value == '')
+    ? '{{Sans contrat, tous vos prix seront supprimés à la sauvegarde, et les coûts effacés. Continuer ?}}'
+    : '{{Changer de type de contrat remplace tous vos prix enregistrés, anciens compris. Si seuls vos prix ont changé, utilisez plutôt « Mes prix ont changé ». Continuer ?}}'
+  jeeDialog.confirm(message, function(result) {
+    if (result) {
+      select.setAttribute('data-previous', select.value)
+      electrackChangeContractKind(select)
+    } else {
+      select.value = previous
+      electrackContractVisibility()
+    }
+  })
+})
+
+function electrackChangeContractKind(_select) {
   document.getElementById('div_electrackTariffs').innerHTML = ''
-  if (this.value != '') {
+  if (_select.value != '') {
     let today = new Date()
-    electrackAddTariffCard({ start_date: today.getFullYear() + '-01-01', periods: (electrack.contractTemplates[this.value] || {}).periods || [] })
+    electrackAddTariffCard({ start_date: today.getFullYear() + '-01-01', periods: (electrack.contractTemplates[_select.value] || {}).periods || [] })
     electrackSortTariffs()
     document.querySelector('#div_electrackTariffs .electrackTariffBody').style.display = ''
   }
   electrackContractVisibility()
-})
+}
 
 document.getElementById('bt_electrackTempoCmd').addEventListener('click', function() {
   jeedom.cmd.getSelectModal({ cmd: { type: 'info' } }, function(result) {
@@ -1102,10 +1150,11 @@ function electrackContractFromForm() {
 
 function electrackSaveContractNow() {
   if (!electrack.contractDirty) return
+  let failed = false
   let contract = electrackContractFromForm()
   if (contract.kind != '' && contract.tariffs.length == 0) {
     jeedomUtils.showAlert({ message: '{{Contrat non enregistré : ajoutez vos prix.}}', level: 'warning' })
-    return
+    return false
   }
   // Deux versions aux prix identiques : souvent une date mal saisie.
   let signatures = {}
@@ -1128,7 +1177,8 @@ function electrackSaveContractNow() {
     } else {
       jeedomUtils.showAlert({ message: message, level: 'success' })
     }
-  }, false)
+  }, false, () => failed = true)
+  if (failed) return false
   // Couleur Tempo en ligne : suit le choix « la couleur vient d'internet ».
   if (contract.kind == 'tempo') {
     let online = document.getElementById('sel_electrackTempoSource').value == 'online'
@@ -1164,6 +1214,7 @@ function electrackRenderTempoDays(_days) {
 document.getElementById('bt_electrackTemperatureCmd').addEventListener('click', function() {
   jeedom.cmd.getSelectModal({ cmd: { type: 'info', subType: 'numeric' } }, function(result) {
     document.querySelector('.eqLogicAttr[data-l1key="configuration"][data-l2key="temperature_cmd"]').value = result.human
+    jeeFrontEnd.modifyWithoutSave = true
   })
 })
 
@@ -1193,7 +1244,7 @@ document.getElementById('table_electrackHealth').addEventListener('click', funct
   }
   jeeDialog.confirm('{{Importer l\'historique Jeedom de cette source ? Les valeurs antérieures au suivi seront ajoutées aux statistiques.}}', function(result) {
     if (result) {
-      electrack.ajax('importHistory', { id: button.getAttribute('data-id') }, function() {
+      electrack.ajax('importHistory', { eqLogic_id: electrack.eqLogicId(), id: button.getAttribute('data-id') }, function() {
         jeedomUtils.showAlert({ message: '{{Import programmé : il avance de 7 jours toutes les 5 minutes.}}', level: 'success' })
         electrackLoadHealth()
       })
@@ -1288,7 +1339,7 @@ function electrackCompare() {
 }
 
 /* Prix HT : affiche les taxes (contrat, offres, assistant) */
-document.addEventListener('change', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('change', function(event) {
   if (event.target.classList && event.target.classList.contains('electrackTaxMode')) {
     event.target.closest('.electrackTariff').querySelector('.electrackTaxes').style.display = (event.target.value == 'ht') ? '' : 'none'
   }

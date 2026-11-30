@@ -19,7 +19,9 @@ try {
     require_once dirname(__FILE__) . '/../../../../core/php/core.inc.php';
     include_file('core', 'authentification', 'php');
 
-    if (!isConnect('admin')) {
+    // Le panel d'analyse est consultable par tout utilisateur ayant le droit de voir le compteur ;
+    // tout le reste est réservé aux administrateurs.
+    if (!isConnect('admin') && !(init('action') == 'panel' && isConnect())) {
         throw new Exception(__('401 - Accès non autorisé', __FILE__));
     }
 
@@ -35,7 +37,11 @@ try {
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
         throw new Exception(__('Compteur introuvable', __FILE__));
     }
-    if (in_array(init('action'), array('saveSources', 'getSources', 'applyHint', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare')) && is_object($meter) && $meter->isLevel()) {
+    $meterActions = array('removeSource', 'importHistory', 'saveSources', 'getSources', 'applyHint', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare');
+    if (in_array(init('action'), $meterActions) && !is_object($meter)) {
+        throw new Exception(__('Compteur introuvable', __FILE__));
+    }
+    if (in_array(init('action'), $meterActions) && $meter->isLevel()) {
         throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
     }
 
@@ -95,7 +101,7 @@ try {
 
     if (init('action') == 'removeSource') {
         $source = electrackSource::byId(init('id'));
-        if (!is_object($source)) {
+        if (!is_object($source) || $source->getEqLogic_id() != $eqLogic_id) {
             throw new Exception(__('Appareil introuvable', __FILE__));
         }
         $source->remove();
@@ -221,7 +227,7 @@ try {
     }
 
     if (init('action') == 'panel') {
-        if (!is_object($meter) || $meter->isLevel()) {
+        if (!is_object($meter) || $meter->isLevel() || !$meter->hasRight('r')) {
             throw new Exception(__('Compteur introuvable', __FILE__));
         }
         ajax::success(electrackPanel::data($meter, init('type', 'day'), init('date', date('Y-m-d'))));
@@ -229,7 +235,7 @@ try {
 
     if (init('action') == 'importHistory') {
         $source = electrackSource::byId(init('id'));
-        if (!is_object($source)) {
+        if (!is_object($source) || $source->getEqLogic_id() != $eqLogic_id) {
             throw new Exception(__('Appareil introuvable', __FILE__));
         }
         electrackHistory::start($source);

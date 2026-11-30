@@ -174,7 +174,7 @@ function electrackLiveHtml(_device, _scope) {
   _scope.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
     let cmd = _device[select.getAttribute('data-kind')].find(c => String(c.id) == select.value)
     let text = electrackLiveText(cmd)
-    if (text != '') parts.push(text)
+    if (text != '') parts.push(electrack.escape(text))
   })
   return (parts.length > 0) ? parts.join(' · ') : '<span class="text-muted">{{aucune valeur}}</span>'
 }
@@ -324,7 +324,7 @@ function electrackWizardStep3() {
   html += '<div class="form-group electrackWizardContract"><label class="col-sm-3 control-label">{{Puissance souscrite (kVA)}}</label><div class="col-sm-2"><input class="form-control" id="in_electrackWizardKva" placeholder="9"></div></div>'
   html += '<div class="form-group electrackWizardTempo"><label class="col-sm-3 control-label">{{Couleur du jour Tempo}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui donne la couleur du jour, relevée chaque heure. Sans commande, la couleur se saisit à la main dans l\'onglet Mon contrat (les jours inconnus sont comptés en bleu).}}"></i></sup></label><div class="col-sm-6"><select class="form-control" id="sel_electrackWizardTempoCmd">'
   html += '<option value="">{{Aucune}}</option>'
-  electrackWizard.data.tempoCmds.forEach(c => html += '<option value="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + ' ({{aujourd\'hui}} : ' + c.color + ')</option>')
+  electrackWizard.data.tempoCmds.forEach(c => html += '<option value="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + ' ({{aujourd\'hui}} : ' + electrack.escape(c.color) + ')</option>')
   html += '</select>'
   if (electrackWizard.data.tempoCmds.length == 0) {
     html += '<span class="help-block">{{Aucune commande donnant la couleur du jour n\'a été trouvée.}}</span>'
@@ -439,11 +439,11 @@ function electrackWizardCreate() {
   }
   let button = document.getElementById('bt_electrackWizardCreate')
   button.classList.add('disabled')
+  // Le bouton ne redevient actif qu'en cas d'erreur : pas de second compteur sur un double clic.
   electrack.ajax('wizardCreate', { data: JSON.stringify(data) }, function(result) {
     jeedomUtils.showAlert({ message: '{{Compteur créé.}}', level: 'success' })
     window.location.href = 'index.php?v=d&m=electrack&p=electrack&id=' + result.id
-  })
-  setTimeout(() => button.classList.remove('disabled'), 2000)
+  }, true, () => button.classList.remove('disabled'))
 }
 
 /* Événements */
@@ -494,7 +494,7 @@ document.querySelector('.eqLogicThumbnailDisplay').addEventListener('change', fu
 })
 
 /* Listes d'appareils à cocher : compteur, choix d'une mesure, recherche (accueil et compteur) */
-document.addEventListener('change', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('change', function(event) {
   let table = event.target.closest('table')
   if (!table || !table.querySelector('.electrackPickerCheck')) return
   if (event.target.classList.contains('electrackPickerCheck')) {
@@ -509,7 +509,7 @@ document.addEventListener('change', function(event) {
   }
 })
 
-document.addEventListener('input', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('input', function(event) {
   if (!event.target.classList.contains('electrackPickerFilter')) return
   let filter = event.target.value.toLowerCase()
   document.querySelectorAll('#' + event.target.getAttribute('data-table') + ' tr[data-id]').forEach(function(tr) {

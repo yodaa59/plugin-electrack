@@ -3,7 +3,7 @@ if (!isConnect()) {
 	throw new Exception('{{401 - Accès non autorisé}}');
 }
 $meters = array_values(array_filter(eqLogic::byType('electrack', true), function ($eqLogic) {
-	return !$eqLogic->isLevel();
+	return !$eqLogic->isLevel() && $eqLogic->hasRight('r');
 }));
 $current = null;
 foreach ($meters as $meter) {

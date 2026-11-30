@@ -129,9 +129,12 @@ function electrackGroupCreate() {
     jeedomUtils.showAlert({ message: '{{Cochez au moins un appareil}}', level: 'warning' })
     return
   }
+  let button = document.getElementById('bt_electrackGroupCreate')
+  if (button.classList.contains('disabled')) return
+  button.classList.add('disabled')
   electrack.ajax('createGroup', { name: name, sources: JSON.stringify(sources) }, function(result) {
     window.location.href = 'index.php?v=d&m=electrack&p=electrack&id=' + result.id
-  })
+  }, true, () => button.classList.remove('disabled'))
 }
 
 /* Équipement d'un groupe : appareils modifiables, enregistrés avec l'équipement */
@@ -155,7 +158,7 @@ function electrackGroupSaveMembers(_eqLogic) {
 }
 
 /* Événements */
-document.addEventListener('click', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('click', function(event) {
   if (event.target.closest('#bt_electrackGroupNew')) {
     electrackGroupNewOpen()
   } else if (event.target.closest('#bt_electrackGroupCancel')) {
@@ -165,13 +168,13 @@ document.addEventListener('click', function(event) {
   }
 })
 
-document.addEventListener('change', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('change', function(event) {
   if (event.target.classList.contains('electrackGroupCheck')) {
     electrackGroupRefresh(event.target.closest('.electrackGroupTable').closest('.table-responsive').parentNode)
   }
 })
 
-document.addEventListener('input', function(event) {
+document.getElementById('div_electrackRoot').addEventListener('input', function(event) {
   if (!event.target.classList.contains('electrackGroupFilter')) return
   let filter = event.target.value.toLowerCase()
   event.target.parentNode.parentNode.querySelectorAll('.electrackGroupTable tr[data-id]').forEach(function(tr) {

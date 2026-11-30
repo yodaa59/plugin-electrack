@@ -15,7 +15,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 	.electrackLive { white-space: nowrap; font-weight: bold; }
 	.electrackDevice small { display: block; }
 </style>
-<div class="row row-overflow<?php echo $advanced ? '' : ' electrackSimple'; ?>">
+<div id="div_electrackRoot" class="row row-overflow<?php echo $advanced ? '' : ' electrackSimple'; ?>">
 	<!-- Page d'accueil du plugin -->
 	<div class="col-xs-12 eqLogicThumbnailDisplay">
 		<legend><i class="fas fa-cog"></i> {{Gestion}}</legend>
