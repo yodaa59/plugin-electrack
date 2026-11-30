@@ -154,10 +154,14 @@ function printEqLogic(_eqLogic) {
     document.getElementById(id).closest('li').style.display = isLevel ? 'none' : ''
   }
   document.querySelectorAll('.electrackTechTab').forEach(li => li.style.display = (isLevel || electrackAdvanced) ? '' : 'none')
-  let active = document.querySelector('.eqLogic .nav-tabs li.active')
-  if (isLevel || !active || active.style.display == 'none') {
-    document.getElementById(isLevel ? 'bt_electrackEqLogicTab' : 'bt_electrackSourcesTab').click()
-  }
+  // Jeedom ouvre ensuite le premier onglet de la liste (« Mes appareils », masqué pour un
+  // équipement de niveau) : on corrige juste après, si l'onglet ouvert est masqué.
+  setTimeout(function() {
+    let active = document.querySelector('.eqLogic .nav-tabs li.active')
+    if (!active || active.style.display == 'none' || (isLevel && active.querySelector('#bt_electrackSourcesTab'))) {
+      document.getElementById(isLevel ? 'bt_electrackEqLogicTab' : 'bt_electrackSourcesTab').click()
+    }
+  }, 0)
   if (isNew || isLevel) {
     return
   }
