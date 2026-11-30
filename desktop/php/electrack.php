@@ -323,8 +323,8 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					<legend><i class="fas fa-history"></i> {{Tarifs}}
 						<sup><i class="fas fa-question-circle tooltips" title="{{Quand les prix changent, ajoutez une version avec sa date d'effet plutôt que de modifier l'ancienne : l'historique reste juste. Une version ajoutée après coup recalcule les coûts depuis sa date.}}"></i></sup>
 					</legend>
-					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff" style="margin-bottom:10px;"><i class="fas fa-plus-circle"></i> {{Ajouter une version (changement de prix)}}</a>
 					<div id="div_electrackTariffs"></div>
+					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff" style="margin-bottom:10px;"><i class="fas fa-plus-circle"></i> {{Ajouter une version (changement de prix)}}</a><br>
 					<a class="btn btn-success" id="bt_electrackSaveContract"><i class="fas fa-check-circle"></i> {{Enregistrer le contrat}}</a>
 				</div>
 				<div class="electrackContractField" style="margin-top:15px;">

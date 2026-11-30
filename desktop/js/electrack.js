@@ -632,8 +632,9 @@ function electrackLoadContract() {
     document.getElementById('in_electrackTempoCmd').value = (contract && contract.tempo_cmd) ? contract.tempo_cmd : ''
     document.getElementById('div_electrackTariffs').innerHTML = ''
     if (contract) {
-      contract.tariffs.slice().reverse().forEach(t => electrackAddTariffCard(t))
+      contract.tariffs.forEach(t => electrackAddTariffCard(t))
     }
+    electrackSortTariffs()
     let recalc = document.getElementById('div_electrackRecalc')
     recalc.style.display = result.recalc ? '' : 'none'
     recalc.innerHTML = result.recalc ? '<i class="fas fa-sync fa-spin"></i> {{Recalcul des coûts en cours depuis le}} ' + result.recalc.substr(0, 10) + ' {{(par petits lots, toutes les 5 minutes)}}' : ''
@@ -660,6 +661,7 @@ document.getElementById('sel_electrackContractKind').addEventListener('change', 
   if (this.value != '') {
     let today = new Date()
     electrackAddTariffCard({ start_date: today.getFullYear() + '-01-01', periods: (electrack.contractTemplates[this.value] || {}).periods || [] })
+    electrackSortTariffs()
   }
   electrackContractVisibility()
 })
@@ -671,12 +673,46 @@ document.getElementById('bt_electrackTempoCmd').addEventListener('click', functi
 })
 
 document.getElementById('bt_electrackAddTariff').addEventListener('click', function() {
-  // Nouvelle version : copie de la plus récente, à la date du jour.
+  // Nouvelle version : copie de la plus récente, à la date du jour, ajoutée à la fin.
   let cards = document.querySelectorAll('#div_electrackTariffs .electrackTariff')
-  let base = cards.length > 0 ? electrackReadTariff(cards[0]) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
+  let base = cards.length > 0 ? electrackReadTariff(cards[cards.length - 1]) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
+  base.start_date = electrackToday()
+  electrackAddTariffCard(base)
+  electrackSortTariffs()
+})
+
+function electrackToday() {
   let today = new Date()
-  base.start_date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
-  electrackAddTariffCard(base, true)
+  return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
+}
+
+/* Versions dans l'ordre chronologique ; repère celle en vigueur aujourd'hui. */
+function electrackSortTariffs() {
+  let container = document.getElementById('div_electrackTariffs')
+  let cards = Array.from(container.querySelectorAll('.electrackTariff'))
+  cards.sort((a, b) => a.querySelector('.electrackTariffDate').value.localeCompare(b.querySelector('.electrackTariffDate').value))
+  cards.forEach(card => container.appendChild(card))
+  let today = electrackToday()
+  let current = null
+  cards.forEach(function(card) {
+    let date = card.querySelector('.electrackTariffDate').value
+    if (date != '' && date <= today) current = card
+  })
+  cards.forEach(function(card) {
+    let label = card.querySelector('.electrackTariffCurrent')
+    if (label) label.remove()
+    if (card === current) {
+      card.querySelector('.electrackTariffDate').insertAdjacentHTML('afterend', ' <span class="label label-success electrackTariffCurrent">{{en vigueur}}</span>')
+    } else if (card.querySelector('.electrackTariffDate').value > today) {
+      card.querySelector('.electrackTariffDate').insertAdjacentHTML('afterend', ' <span class="label label-info electrackTariffCurrent">{{à venir}}</span>')
+    }
+  })
+}
+
+document.getElementById('div_electrackTariffs').addEventListener('change', function(event) {
+  if (event.target.classList.contains('electrackTariffDate')) {
+    electrackSortTariffs()
+  }
 })
 
 function electrackPriceInput(_cls, _value, _placeholder, _attrs) {
