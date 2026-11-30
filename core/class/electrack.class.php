@@ -31,7 +31,7 @@ require_once __DIR__ . '/electrackWizard.class.php';
 class electrack extends eqLogic {
 
 	/* Version du schéma de base de données */
-	const DB_VERSION = 7;
+	const DB_VERSION = 8;
 
 	/* Durée d'une tranche du tampon de collecte, en secondes */
 	const BUCKET = 300;
@@ -251,6 +251,13 @@ class electrack extends eqLogic {
 				KEY `eqLogic_id` (`eqLogic_id`)
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', array(), DB::FETCH_TYPE_ROW);
 			config::save('dbVersion', 7, __CLASS__);
+		}
+		if ($version < 8) {
+			$columns = array_column(DB::Prepare('SHOW COLUMNS FROM `electrack_tariff`', array(), DB::FETCH_TYPE_ALL), 'Field');
+			if (!in_array('taxes', $columns)) {
+				DB::Prepare('ALTER TABLE `electrack_tariff` ADD `taxes` TEXT NULL', array(), DB::FETCH_TYPE_ROW);
+			}
+			config::save('dbVersion', 8, __CLASS__);
 		}
 	}
 

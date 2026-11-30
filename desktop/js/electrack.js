@@ -155,6 +155,18 @@ function printEqLogic(_eqLogic) {
     return
   }
   electrackLoadSources()
+  // Après un rafraîchissement, Jeedom rouvre le dernier onglet sans clic : on charge son contenu.
+  setTimeout(electrackLoadActiveTab, 100)
+}
+
+function electrackLoadActiveTab() {
+  const loaders = { contracttab: electrackLoadContract, energytab: electrackLoadEnergy, healthtab: electrackLoadHealth }
+  for (const id in loaders) {
+    let pane = document.getElementById(id)
+    if (pane && pane.classList.contains('active')) {
+      loaders[id]()
+    }
+  }
 }
 
 /* Appelé par le core à la sauvegarde : enregistre aussi les sources */
@@ -676,7 +688,13 @@ document.getElementById('bt_electrackAddTariff').addEventListener('click', funct
   // Nouvelle version : copie de la plus récente, à la date du jour, ajoutée à la fin.
   let cards = document.querySelectorAll('#div_electrackTariffs .electrackTariff')
   let base = cards.length > 0 ? electrackReadTariff(cards[cards.length - 1]) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
+  // Date proposée : le 1er du mois qui suit la version la plus récente (à corriger d'après la facture).
   base.start_date = electrackToday()
+  if (cards.length > 0 && base.start_date != '' && cards[cards.length - 1].querySelector('.electrackTariffDate').value != '') {
+    let last = new Date(cards[cards.length - 1].querySelector('.electrackTariffDate').value + 'T12:00:00')
+    let next = new Date(last.getFullYear(), last.getMonth() + 1, 1, 12)
+    base.start_date = next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0') + '-01'
+  }
   electrackAddTariffCard(base)
   electrackSortTariffs()
 })
@@ -709,7 +727,8 @@ function electrackSortTariffs() {
   })
 }
 
-document.getElementById('div_electrackTariffs').addEventListener('change', function(event) {
+// Tri à la sortie du champ seulement : pendant la frappe de l'année, la date est déjà « valide ».
+document.getElementById('div_electrackTariffs').addEventListener('focusout', function(event) {
   if (event.target.classList.contains('electrackTariffDate')) {
     electrackSortTariffs()
   }
@@ -745,6 +764,15 @@ function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
     html += '<div style="margin-bottom:6px;"><strong>{{En vigueur à partir du}}</strong> <input type="date" class="form-control input-sm electrackTariffDate" value="' + electrack.escape(_tariff.start_date || '') + '" style="width:160px;display:inline-block;">'
     html += ' <i class="fas fa-trash cursor bt_electrackRemoveTariff pull-right" title="{{Supprimer cette version}}"></i></div>'
   }
+  let taxes = _tariff.taxes || { mode: 'ttc' }
+  html += '<div style="margin-bottom:6px;">{{Prix saisis}} <select class="form-control input-sm electrackTaxMode" style="width:auto;display:inline-block;">'
+  html += '<option value="ttc"' + (taxes.mode != 'ht' ? ' selected' : '') + '>{{TTC : taxes comprises (grille tarifaire du fournisseur)}}</option>'
+  html += '<option value="ht"' + (taxes.mode == 'ht' ? ' selected' : '') + '>{{HT : hors taxes (détail de la facture)}}</option></select></div>'
+  html += '<div class="electrackTaxes" style="margin-bottom:6px;' + (taxes.mode == 'ht' ? '' : 'display:none;') + '">'
+  html += '{{Accise}} ' + electrackPriceInput('electrackTaxExcise', taxes.excise, '{{auto}}', 'title="{{Vide = barème national (ménages), appliqué à sa date : 0,03062 €/kWh depuis le 01/08/2026.}}"') + ' €/kWh'
+  html += ' &nbsp; {{CTA}} ' + electrackPriceInput('electrackTaxCta', taxes.cta, '0', 'title="{{Contribution tarifaire d\'acheminement : montant de la facture divisé par le nombre de mois facturés.}}"') + ' €/{{mois}}'
+  html += ' &nbsp; {{TVA}} ' + electrackPriceInput('electrackTaxVat', taxes.vat, '{{auto}}', 'title="{{Vide = taux national : 20 % (5,5 % sur l\'abonnement et la CTA avant le 01/08/2025).}}"') + ' %'
+  html += '</div>'
   html += '<div style="margin-bottom:6px;">{{Abonnement}} ' + electrackPriceInput('electrackTariffSubscription', _tariff.subscription, 'ex. 15,65') + ' €/{{mois}}'
   html += ' &nbsp; {{Revente du kWh injecté}} ' + electrackPriceInput('electrackTariffResale', _tariff.resale, '0') + ' €/kWh</div>'
   if (kind == 'tempo') {
@@ -786,7 +814,13 @@ function electrackReadTariff(_card) {
     start_date: _card.querySelector('.electrackTariffDate') ? _card.querySelector('.electrackTariffDate').value : '',
     subscription: _card.querySelector('.electrackTariffSubscription').value,
     resale: _card.querySelector('.electrackTariffResale').value,
+    taxes: { mode: _card.querySelector('.electrackTaxMode').value },
     periods: []
+  }
+  if (tariff.taxes.mode == 'ht') {
+    tariff.taxes.excise = _card.querySelector('.electrackTaxExcise').value
+    tariff.taxes.cta = _card.querySelector('.electrackTaxCta').value
+    tariff.taxes.vat = _card.querySelector('.electrackTaxVat').value
   }
   if (kind == 'tempo') {
     tariff.periods = [{ name: 'HC', windows: _card.querySelector('.electrackTempoWindows').value }]
@@ -831,6 +865,26 @@ document.getElementById('bt_electrackSaveContract').addEventListener('click', fu
     jeedomUtils.showAlert({ message: '{{Ajoutez au moins une version de tarif.}}', level: 'warning' })
     return
   }
+  // Deux versions aux prix identiques : souvent une date oubliée après « Ajouter une version ».
+  let signatures = {}
+  let duplicate = null
+  contract.tariffs.forEach(function(tariff) {
+    let copy = Object.assign({}, tariff)
+    delete copy.start_date
+    let key = JSON.stringify(copy)
+    if (signatures[key]) duplicate = [signatures[key], tariff.start_date]
+    signatures[key] = tariff.start_date
+  })
+  if (duplicate) {
+    jeeDialog.confirm('{{Les versions du}} ' + duplicate[0] + ' {{et du}} ' + duplicate[1] + ' {{ont exactement les mêmes prix. Vérifiez les prix et les dates. Enregistrer quand même ?}}', function(result) {
+      if (result) electrackSaveContract(contract)
+    })
+    return
+  }
+  electrackSaveContract(contract)
+})
+
+function electrackSaveContract(contract) {
   electrack.ajax('saveContract', { eqLogic_id: electrack.eqLogicId(), contract: JSON.stringify(contract) }, function(result) {
     let message = '{{Contrat enregistré.}}'
     if (result.recalcFrom) {
@@ -839,7 +893,7 @@ document.getElementById('bt_electrackSaveContract').addEventListener('click', fu
     jeedomUtils.showAlert({ message: message, level: 'success' })
     electrackLoadContract()
   })
-})
+}
 
 function electrackRenderTempoDays(_days) {
   let colors = { BLEU: '#1e66d0', BLANC: '#9e9e9e', ROUGE: '#d0261e' }
@@ -989,3 +1043,10 @@ function electrackCompare() {
     document.getElementById('div_electrackCompare').innerHTML = html
   })
 }
+
+/* Prix HT : affiche les taxes (contrat, offres, assistant) */
+document.addEventListener('change', function(event) {
+  if (event.target.classList && event.target.classList.contains('electrackTaxMode')) {
+    event.target.closest('.electrackTariff').querySelector('.electrackTaxes').style.display = (event.target.value == 'ht') ? '' : 'none'
+  }
+})

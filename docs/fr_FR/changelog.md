@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Prix HT avec accise (barème national), CTA et TVA, ou prix TTC
 - Assistant de première configuration : compteur, appareils, contrat, import de l'historique
 - Compteurs généraux et sources de mesure (puissance, index, valeurs signées)
 - Recherche automatique des appareils qui mesurent l'électricité

@@ -109,7 +109,12 @@ class electrackComparator {
 				$unknown += $data[0];
 			}
 		}
-		$subscription = (float) $_tariff['subscription'] * 12 * $_days / 365;
+		// Abonnement au prorata des jours rejoués (la TVA de l'abonnement dépend de la date).
+		$subscription = 0;
+		$end = strtotime(date('Y-m-d'));
+		for ($t = $end - $_days * 86400; $t < $end; $t += 86400) {
+			$subscription += electrackContract::monthlySubscription($_tariff, $t + 43200) * 12 / 365;
+		}
 		$total = $buy - $sell + $subscription;
 		return array(
 			'energyCost' => round($buy, 2),

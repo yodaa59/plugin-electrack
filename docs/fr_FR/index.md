@@ -90,9 +90,26 @@ prix de votre facture.
 Indiquez aussi l'abonnement (€ par mois), la puissance souscrite et, si vous revendez votre production,
 le prix de revente du kWh injecté.
 
+**Prix TTC ou HT** : par défaut, les prix sont saisis **TTC**, comme sur la grille tarifaire du
+fournisseur. Si vous recopiez le détail d'une facture (prix hors taxes), choisissez **HT** : le plugin
+ajoute alors les taxes.
+
+- **Accise** (€/kWh) : laissée vide, elle suit le barème national des ménages, à sa date (0,02100 au
+  01/02/2024, 0,03370 au 01/02/2025, 0,02998 au 01/08/2025, 0,03085 au 01/02/2026, 0,03062 au
+  01/08/2026). Avant février 2024, saisissez-la. Le barème est mis à jour avec le plugin.
+- **CTA** (€/mois, HT) : contribution tarifaire d'acheminement. La facture la donne en montant :
+  divisez-le par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03 €/mois).
+- **TVA** : laissée vide, 20 % (et 5,5 % sur l'abonnement et la CTA avant le 1er août 2025).
+
+Coût TTC = (kWh × (prix HT + accise) + abonnement + CTA) × (1 + TVA). La revente du surplus reste
+hors taxes.
+
 **Changement de prix** : ajoutez une **version** avec sa date d'effet, plutôt que de modifier
 l'ancienne. Chaque kWh est valorisé au prix en vigueur au moment où il a été consommé. Une version
 ajoutée ou modifiée après coup déclenche le recalcul des coûts depuis sa date, en tâche de fond.
+Les versions sont classées par date ; celle qui s'applique aujourd'hui porte l'étiquette
+« en vigueur ». Une nouvelle version est proposée au 1er du mois qui suit la plus récente : vérifiez
+la date d'effet sur votre facture.
 
 Le coût d'un appareil est son énergie au prix du moment (sans tenir compte de la part couverte par
 une production solaire). Le coût du compteur comprend l'abonnement, au prorata des jours.

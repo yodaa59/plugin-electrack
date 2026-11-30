@@ -27,6 +27,22 @@ class electrackContract {
 	const COLORS = array('BLEU', 'BLANC', 'ROUGE');
 	const RECALC_BATCH = 5000;
 
+	/*
+	 * Barème national de l'accise sur l'électricité (ménages et assimilés, 36 kVA au plus), €/kWh HT,
+	 * par date d'effet. Utilisé quand l'accise d'un tarif HT est laissée vide.
+	 */
+	const EXCISE = array(
+		'2024-02-01' => 0.02100,
+		'2025-02-01' => 0.03370,
+		'2025-08-01' => 0.02998,
+		'2026-02-01' => 0.03085,
+		'2026-08-01' => 0.03062,
+	);
+
+	/* TVA nationale (%) : énergie et accise ; abonnement et CTA (taux réduit jusqu'au 31/07/2025). */
+	const VAT_ENERGY = 20;
+	const VAT_SUBSCRIPTION = array('2000-01-01' => 5.5, '2025-08-01' => 20);
+
 	/* Flux valorisés : achat (+) ou revente (−) */
 	const BUY_FLOWS = array('consumption', 'grid_import');
 	const SELL_FLOWS = array('grid_export');
@@ -54,6 +70,7 @@ class electrackContract {
 		foreach (DB::Prepare('SELECT * FROM electrack_tariff WHERE contract_id=:id ORDER BY start_date', array('id' => $contract['id']), DB::FETCH_TYPE_ALL) as $tariff) {
 			$tariff['periods'] = json_decode($tariff['periods'], true) ?: array();
 			$tariff['tempo'] = json_decode($tariff['tempo'], true) ?: array();
+			$tariff['taxes'] = json_decode((string) ($tariff['taxes'] ?? ''), true) ?: null;
 			$contract['tariffs'][] = $tariff;
 		}
 		return $contract;
@@ -157,8 +174,8 @@ class electrackContract {
 			$contract = DB::Prepare('SELECT id FROM electrack_contract WHERE eqLogic_id=:id', array('id' => $_eqLogic_id), DB::FETCH_TYPE_ROW);
 			DB::Prepare('DELETE FROM electrack_tariff WHERE contract_id=:id', array('id' => $contract['id']), DB::FETCH_TYPE_ROW);
 			foreach ($tariffs as $tariff) {
-				DB::Prepare('INSERT INTO electrack_tariff (contract_id, start_date, subscription, resale, default_price, periods, tempo)
-					VALUES (:contract, :start, :subscription, :resale, :default, :periods, :tempo)', array(
+				DB::Prepare('INSERT INTO electrack_tariff (contract_id, start_date, subscription, resale, default_price, periods, tempo, taxes)
+					VALUES (:contract, :start, :subscription, :resale, :default, :periods, :tempo, :taxes)', array(
 					'contract' => $contract['id'],
 					'start' => $tariff['start_date'],
 					'subscription' => $tariff['subscription'],
@@ -166,6 +183,7 @@ class electrackContract {
 					'default' => $tariff['default_price'],
 					'periods' => json_encode($tariff['periods']),
 					'tempo' => json_encode($tariff['tempo']),
+					'taxes' => ($tariff['taxes'] === null) ? null : json_encode($tariff['taxes']),
 				), DB::FETCH_TYPE_ROW);
 			}
 			DB::commit();
@@ -188,7 +206,16 @@ class electrackContract {
 			'default_price' => null,
 			'periods' => array(),
 			'tempo' => array(),
+			'taxes' => null,
 		);
+		if (($_data['taxes']['mode'] ?? 'ttc') == 'ht') {
+			$tariff['taxes'] = array(
+				'mode' => 'ht',
+				'excise' => self::number($_data['taxes']['excise'] ?? '', __('accise', __FILE__) . ' (' . $_label . ')', false),
+				'cta' => self::number($_data['taxes']['cta'] ?? '', __('CTA', __FILE__) . ' (' . $_label . ')', false) ?? 0,
+				'vat' => self::number($_data['taxes']['vat'] ?? '', __('TVA', __FILE__) . ' (' . $_label . ')', false),
+			);
+		}
 		if ($_kind == 'tempo') {
 			foreach (self::COLORS as $color) {
 				foreach (array('HP', 'HC') as $slot) {
@@ -218,7 +245,7 @@ class electrackContract {
 		return json_encode(array(
 			(float) $_tariff['subscription'], (float) $_tariff['resale'],
 			($_tariff['default_price'] === null) ? null : (float) $_tariff['default_price'],
-			$_tariff['periods'], $_tariff['tempo'],
+			$_tariff['periods'], $_tariff['tempo'], $_tariff['taxes'] ?? null,
 		));
 	}
 
@@ -333,13 +360,52 @@ class electrackContract {
 				$result['provisional'] = true;
 			}
 			$slot = ($label === null) ? 'HP' : 'HC';
-			$result['price'] = (float) ($tariff['tempo'][$color][$slot] ?? 0);
+			$result['price'] = self::withTaxes($tariff, (float) ($tariff['tempo'][$color][$slot] ?? 0), $_ts);
 			$result['label'] = $color . ' ' . $slot;
 			return $result;
 		}
-		$result['price'] = (float) (($price === null) ? $tariff['default_price'] : $price);
+		$result['price'] = self::withTaxes($tariff, (float) (($price === null) ? $tariff['default_price'] : $price), $_ts);
 		$result['label'] = $label ?? (($_kind == 'base') ? 'Base' : 'HP');
 		return $result;
+	}
+
+	/* Valeur d'un barème daté à l'instant $_ts (null avant la première date). */
+	private static function scaleAt($_scale, $_ts) {
+		$day = date('Y-m-d', $_ts);
+		$value = null;
+		foreach ($_scale as $date => $v) {
+			if ($date <= $day) {
+				$value = $v;
+			}
+		}
+		return $value;
+	}
+
+	/* Accise nationale (€/kWh) à l'instant $_ts ; 0 avant le début du barème intégré. */
+	public static function nationalExcise($_ts) {
+		return self::scaleAt(self::EXCISE, $_ts) ?? 0.0;
+	}
+
+	/* Prix TTC du kWh : un prix HT reçoit l'accise puis la TVA. */
+	public static function withTaxes($_tariff, $_price, $_ts) {
+		$taxes = $_tariff['taxes'] ?? null;
+		if (!is_array($taxes) || ($taxes['mode'] ?? '') != 'ht') {
+			return $_price;
+		}
+		$excise = ($taxes['excise'] === null) ? self::nationalExcise($_ts) : (float) $taxes['excise'];
+		$vat = ($taxes['vat'] === null) ? self::VAT_ENERGY : (float) $taxes['vat'];
+		return ($_price + $excise) * (1 + $vat / 100);
+	}
+
+	/* Abonnement mensuel TTC d'un tarif à l'instant $_ts (abonnement + CTA, puis TVA si HT). */
+	public static function monthlySubscription($_tariff, $_ts) {
+		$subscription = (float) $_tariff['subscription'];
+		$taxes = $_tariff['taxes'] ?? null;
+		if (!is_array($taxes) || ($taxes['mode'] ?? '') != 'ht') {
+			return $subscription;
+		}
+		$vat = ($taxes['vat'] === null) ? self::scaleAt(self::VAT_SUBSCRIPTION, $_ts) : (float) $taxes['vat'];
+		return ($subscription + (float) $taxes['cta']) * (1 + $vat / 100);
 	}
 
 	/* Coût (€) d'une énergie (Wh) d'un flux à l'instant $_ts ; null si non valorisé. */
@@ -364,7 +430,7 @@ class electrackContract {
 		for ($t = strtotime($_from); $t < $end; $t = strtotime('+1 day', $t)) {
 			$tariff = self::tariffAt($_eqLogic_id, $t + 43200);
 			if ($tariff !== null) {
-				$total += (float) $tariff['subscription'] / (int) date('t', $t);
+				$total += self::monthlySubscription($tariff, $t + 43200) / (int) date('t', $t);
 			}
 		}
 		return $total;
