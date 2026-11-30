@@ -18,7 +18,8 @@ matériel particulier, ni d'activer l'historique Jeedom sur vos commandes.
 
 ### Première configuration : l'assistant
 
-Dans **Plugins → Énergie → Suivi électrique**, cliquez sur **Assistant**. En trois étapes :
+Dans **Plugins → Énergie → Suivi électrique**, cliquez sur **Ajouter un compteur** : un assistant
+vous guide en trois étapes :
 
 1. **Votre compteur** : son nom et l'appareil qui mesure toute la maison (en général la téléinfo du
    Linky ; le plugin le propose d'après son nom, vérifiez-le). Sans un tel appareil, choisissez
@@ -32,34 +33,37 @@ propose de l'importer : les statistiques et le comparateur sont alors exploitabl
 Le compteur est utilisable dès la fin de l'assistant ; les premiers chiffres apparaissent dans les
 10 minutes.
 
-### Créer un compteur à la main
+### Mes appareils
 
-Cliquez sur **Ajouter un compteur**, donnez-lui un nom (par exemple « Maison ») et sauvegardez, puis
-ajoutez ses sources.
+L'onglet **Mes appareils** d'un compteur liste ce qui est mesuré, avec la valeur **en ce moment** et
+l'heure de la dernière valeur reçue (un triangle orange signale un appareil qui n'envoie plus rien).
+Les appareils branchés derrière un autre sont décalés en dessous de lui.
 
-### Ajouter les sources
+- **Ajouter des appareils** : même liste que dans l'assistant, avec la valeur actuelle de chacun pour
+  le reconnaître.
+- **Cliquez sur un appareil** pour le modifier : nom, ce que c'est, pièce, type d'appareil, groupes.
+  Par défaut, la pièce et la catégorie sont celles de l'équipement dans Jeedom.
+- **Retirer cet appareil** supprime aussi ses mesures enregistrées.
+- Pensez à **Sauvegarder** (bouton vert en haut).
 
-Dans l'onglet **Sources** du compteur :
+Le nom du compteur, sa pièce et son activation sont en haut de la page, quel que soit l'onglet.
 
-1. Cliquez sur **Rechercher mes appareils** : le plugin liste les équipements Jeedom qui mesurent
-   une puissance (W) ou une énergie (kWh).
-2. Cochez ceux à suivre, vérifiez les commandes proposées et indiquez **ce que c'est**
-   (consommation d'un appareil, électricité achetée au réseau, production…).
-3. Cliquez sur **Ajouter la sélection**, puis sur **Sauvegarder**.
+### Options avancées
 
-Une source peut avoir une commande de **puissance**, une commande d'**index** (énergie cumulée), ou
-les deux. L'index est le plus fiable : si Jeedom redémarre, l'énergie consommée pendant l'arrêt est
-retrouvée au relevé suivant.
+Pour garder les écrans simples, certains réglages n'apparaissent que si **Afficher les options
+avancées** est coché dans la configuration du plugin :
 
-Les commandes déjà calculées par d'autres plugins (Suivi Conso, Énergie, virtuels calculés…) sont
-masquées par défaut : les ajouter compterait deux fois la même énergie.
-
-**Options d'une source**
-
-- **Branché sur** : seulement si l'appareil est déjà mesuré par une autre source, par exemple une
-  prise branchée sur un circuit mesuré par une pince. Sinon, laissez « Compteur général ».
-- **Inverser le signe** : pour un appareil qui compte en négatif ce qui devrait être positif.
-- **Puissance max** : au-delà, une valeur est jugée impossible et écartée.
+- choix des **mesures** utilisées pour chaque appareil (puissance, compteur kWh) ; sans l'option, le
+  plugin prend celles déclarées par l'équipement (types génériques) ;
+- rôles **réseau** et **batterie** (achat, renvoi, valeurs signées) en plus de « appareil » et
+  « production » ;
+- **Branché sur** : seulement si l'appareil est déjà mesuré par un autre, par exemple une prise
+  branchée sur un circuit mesuré par un module. Sinon, il est directement sur le compteur ;
+- **Valeurs à l'envers** (module monté à l'envers, onduleur), **puissance max** (au-delà, une valeur
+  est jugée impossible) et **éteint après** (délai sans valeur au-delà duquel l'appareil n'est plus
+  compté) ;
+- catégorie, contrat personnalisé (plusieurs plages, week-end), accise et TVA saisies à la main ;
+- onglets **Équipement** et **Commandes** du compteur, et création d'un compteur vide.
 
 **Valeurs signées** : une pince réseau ou une batterie qui envoie une seule valeur, positive ou
 négative, se déclare avec « Réseau, valeur signée » ou « Batterie, valeur signée ». Le plugin sépare
@@ -69,15 +73,17 @@ lui-même les deux sens.
 
 Dans la configuration du plugin :
 
+- **Afficher les options avancées** : voir ci-dessus.
 - **Conservation des mesures brutes** : 7 jours par défaut.
 - **Puissance maximale possible** : 36 000 W par défaut.
 - **Source muette après** : 1 heure par défaut.
 
-## Contrat
+## Mon contrat
 
-L'onglet **Contrat** d'un compteur décrit votre offre d'électricité, pour chiffrer la consommation
-en euros. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
-prix de votre facture.
+L'onglet **Mon contrat** d'un compteur décrit votre offre d'électricité, pour chiffrer la
+consommation en euros. En haut, un résumé indique le prix du kWh et l'abonnement d'aujourd'hui, taxes
+comprises. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
+prix de votre facture. Le contrat est enregistré avec le bouton **Sauvegarder** du compteur.
 
 - **Base** : un seul prix du kWh.
 - **Heures pleines / heures creuses** : prix des heures pleines, et horaires et prix des heures
@@ -85,20 +91,23 @@ prix de votre facture.
 - **Tempo** : horaires des heures creuses et prix pour chaque couleur de jour. La couleur du jour est
   lue chaque heure dans une commande Jeedom (téléinfo du Linky, autre plugin) et enregistrée. Le jour
   Tempo va de 6 h à 6 h le lendemain. Une couleur peut être corrigée à la main.
-  Sans commande Jeedom, cochez **Récupérer la couleur sur internet** : le plugin interroge chaque
+  **La couleur du jour vient** : d'un appareil Jeedom (les commandes trouvées sont proposées), d'internet,
+  ou de votre saisie. Avec **internet**, le plugin interroge chaque
   heure le service gratuit api-couleur-tempo.fr (couleur du jour et du lendemain) et, à l'activation,
   récupère les couleurs passées, pour chiffrer l'historique et le comparateur. Aucune donnée n'est
   envoyée. Une couleur lue dans une commande ou saisie à la main reste prioritaire. Le compteur a
   alors deux commandes, **Couleur Tempo du jour** et **Couleur Tempo de demain** (BLEU, BLANC, ROUGE,
   vide si inconnue), utilisables dans les scénarios.
-- **Personnalisé** : autant de plages que nécessaire, avec des jours (6,7 pour le week-end).
+- **Personnalisé** (options avancées) : autant de plages que nécessaire, avec des jours (6,7 pour le
+  week-end).
 
-Indiquez aussi l'abonnement (€ par mois), la puissance souscrite et, si vous revendez votre production,
-le prix de revente du kWh injecté.
+Indiquez aussi l'abonnement (€ par mois), la puissance souscrite et, si vous produisez et revendez,
+le prix de revente du kWh renvoyé au réseau.
 
-**Prix TTC ou HT** : par défaut, les prix sont saisis **TTC**, comme sur la grille tarifaire du
-fournisseur. Si vous recopiez le détail d'une facture (prix hors taxes), choisissez **HT** : le plugin
-ajoute alors les taxes.
+**Mes prix sont TTC ou HT** (une fois pour tout le contrat) : par défaut **TTC**, comme sur la grille
+tarifaire du fournisseur. Si vous recopiez le détail d'une facture (prix hors taxes), choisissez
+**HT** : le plugin ajoute alors les taxes. Seule la CTA est à saisir ; l'accise et la TVA sont
+automatiques (modifiables en options avancées).
 
 - **Accise** (€/kWh) : laissée vide, elle suit le barème national des ménages, à sa date (0,02100 au
   01/02/2024, 0,03370 au 01/02/2025, 0,02998 au 01/08/2025, 0,03085 au 01/02/2026, 0,03062 au
@@ -110,19 +119,21 @@ ajoute alors les taxes.
 Coût TTC = (kWh × (prix HT + accise) + abonnement + CTA) × (1 + TVA). La revente du surplus reste
 hors taxes.
 
-**Changement de prix** : ajoutez une **version** avec sa date d'effet, plutôt que de modifier
-l'ancienne. Chaque kWh est valorisé au prix en vigueur au moment où il a été consommé. Une version
-ajoutée ou modifiée après coup déclenche le recalcul des coûts depuis sa date, en tâche de fond.
-Les versions sont classées par date ; celle qui s'applique aujourd'hui porte l'étiquette
-« en vigueur ». Une nouvelle version est proposée au 1er du mois qui suit la plus récente : vérifiez
-la date d'effet sur votre facture.
+**Mes prix ont changé** : le plugin demande d'abord **la date** à partir de laquelle les nouveaux prix
+s'appliquent (elle figure sur la facture ou le courrier du fournisseur), puis reprend les prix
+précédents : modifiez seulement ceux qui ont changé. Chaque kWh reste compté au prix de son époque.
+Des prix ajoutés ou corrigés après coup déclenchent le recalcul des coûts depuis leur date, en
+tâche de fond. Chaque période de prix est résumée sur une ligne (**Modifier** pour la détailler) ;
+celle qui s'applique aujourd'hui porte l'étiquette « en vigueur ».
 
 Le coût d'un appareil est son énergie au prix du moment (sans tenir compte de la part couverte par
 une production solaire). Le coût du compteur comprend l'abonnement, au prorata des jours.
 
 ### Comparer avec d'autres offres
 
-En bas de l'onglet **Contrat**, saisissez les offres qui vous intéressent à partir de leur grille
+En bas de l'onglet, cliquez sur **Comparer avec d'autres offres** pour l'ouvrir.
+
+En bas de l'onglet **Mon contrat**, saisissez les offres qui vous intéressent à partir de leur grille
 tarifaire (le plugin ne tient pas de catalogue), puis cliquez sur **Comparer**. Le plugin rejoue
 votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre et avec
 votre contrat actuel, revente comprise, et classe les offres de la moins chère à la plus chère.
@@ -131,9 +142,13 @@ Tant que les données couvrent moins d'un an, les montants annuels sont extrapol
 l'indique. Pour Tempo, la part de la consommation tombée des jours dont la couleur n'est pas connue
 est signalée (ces jours sont comptés en bleu).
 
-## Énergie
+## Suivi
 
-L'onglet **Énergie** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
+L'onglet **Suivi** regroupe l'énergie du compteur et l'état des mesures.
+
+### Énergie
+
+L'onglet **Suivi** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
 le mois dernier :
 
 - le **bilan du compteur** : électricité achetée au réseau, renvoyée au réseau, produite, mise en
@@ -157,9 +172,24 @@ La colonne **Données** indique la part du temps réellement mesurée. Pour un a
 la dernière puissance reçue est prolongée au plus 20 minutes (réglable) : au-delà, le temps sans
 mesure est compté comme un trou plutôt que d'inventer une consommation.
 
+### État des mesures
+
+Sous l'énergie, l'état des mesures indique pour chaque appareil la dernière valeur reçue. Un appareil
+qui n'envoie plus rien est signalé « plus de nouvelles ». En options avancées s'affichent aussi la
+dernière valeur enregistrée par le plugin, les valeurs écartées sur 24 heures et l'état de
+l'enregistrement.
+
+**Passé à importer** : si Jeedom a gardé l'historique d'un appareil, la colonne indique depuis quand.
+**Importer** l'ajoute aux statistiques, en tâche de fond (7 jours d'historique toutes les 5 minutes) :
+les graphiques et le comparateur sont alors exploitables tout de suite. Les valeurs parasites de
+l'historique (index tombé à 0 un instant, par exemple) sont écartées comme pendant la collecte.
+
+Les valeurs reçues sont regroupées en mémoire et enregistrées toutes les 5 minutes, pour limiter
+les écritures sur la carte SD ou la mémoire eMMC de la box.
+
 ## Classement
 
-Chaque source peut être rangée de quatre façons, dans la colonne **Classement** de l'onglet Sources :
+Chaque source peut être rangée de quatre façons, en cliquant dessus dans l'onglet **Mes appareils** :
 
 - **Pièce** : reprise automatiquement de l'objet Jeedom de l'appareil. Les totaux remontent aux pièces
   parentes (Bureau → Sous-sol → Maison).
@@ -211,18 +241,3 @@ semaine, un mois ou une année (flèches pour naviguer) :
 
 Sur le dashboard, un compteur affiche sa puissance actuelle, son énergie et son coût du jour, et un
 petit graphique de la consommation de la journée par demi-heure.
-
-## Santé
-
-L'onglet **Santé** d'un compteur indique, pour chaque source, la dernière valeur reçue par Jeedom,
-la dernière valeur enregistrée par le plugin et le nombre de valeurs écartées sur 24 heures.
-Une source qui n'envoie plus rien est signalée « muette ».
-
-**Historique Jeedom** : si la commande d'une source est historisée dans Jeedom, la colonne du même
-nom indique la période disponible avant le début du suivi. **Importer** l'ajoute aux statistiques,
-en tâche de fond (7 jours d'historique toutes les 5 minutes) : les graphiques et le comparateur sont
-alors exploitables tout de suite. Les valeurs parasites de l'historique (index tombé à 0 un instant,
-par exemple) sont écartées comme pendant la collecte.
-
-Les valeurs reçues sont regroupées en mémoire et enregistrées toutes les 5 minutes, pour limiter
-les écritures sur la carte SD ou la mémoire eMMC de la box.

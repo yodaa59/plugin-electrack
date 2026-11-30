@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Écrans simplifiés : Mes appareils (valeurs en direct), Mon contrat (résumé, prix datés pas à pas), Suivi ; options avancées à activer dans la configuration
 - Couleur Tempo sur internet (option), avec l'historique ; commandes couleur du jour et de demain
 - Prix HT avec accise (barème national), CTA et TVA, ou prix TTC
 - Assistant de première configuration : compteur, appareils, contrat, import de l'historique

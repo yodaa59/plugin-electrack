@@ -316,13 +316,13 @@ function electrackWizardStep2() {
 
 /* Étape 3 : contrat */
 function electrackWizardStep3() {
-  let html = '<p>{{Le contrat sert à calculer vos coûts. Choisissez un modèle et recopiez les prix de votre facture (TTC). Vous pourrez ajouter un changement de prix ou un autre type de contrat plus tard, dans l\'onglet Contrat.}}</p>'
+  let html = '<p>{{Le contrat sert à calculer vos coûts. Choisissez un modèle et recopiez les prix de votre facture, taxes comprises ou hors taxes. Vous pourrez ajouter un changement de prix plus tard, dans l\'onglet Mon contrat.}}</p>'
   html += '<form class="form-horizontal"><fieldset>'
   html += '<div class="form-group"><label class="col-sm-3 control-label">{{Type de contrat}}</label><div class="col-sm-4"><select class="form-control" id="sel_electrackWizardKind">'
   html += '<option value="">{{Pas de contrat pour l\'instant}}</option><option value="base">{{Base : un seul prix}}</option>'
   html += '<option value="hphc">{{Heures pleines / heures creuses}}</option><option value="tempo">{{Tempo}}</option></select></div></div>'
   html += '<div class="form-group electrackWizardContract"><label class="col-sm-3 control-label">{{Puissance souscrite (kVA)}}</label><div class="col-sm-2"><input class="form-control" id="in_electrackWizardKva" placeholder="9"></div></div>'
-  html += '<div class="form-group electrackWizardTempo"><label class="col-sm-3 control-label">{{Couleur du jour Tempo}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui donne la couleur du jour, relevée chaque heure. Sans commande, la couleur se saisit à la main dans l\'onglet Contrat (les jours inconnus sont comptés en bleu).}}"></i></sup></label><div class="col-sm-6"><select class="form-control" id="sel_electrackWizardTempoCmd">'
+  html += '<div class="form-group electrackWizardTempo"><label class="col-sm-3 control-label">{{Couleur du jour Tempo}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui donne la couleur du jour, relevée chaque heure. Sans commande, la couleur se saisit à la main dans l\'onglet Mon contrat (les jours inconnus sont comptés en bleu).}}"></i></sup></label><div class="col-sm-6"><select class="form-control" id="sel_electrackWizardTempoCmd">'
   html += '<option value="">{{Aucune}}</option>'
   electrackWizard.data.tempoCmds.forEach(c => html += '<option value="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + ' ({{aujourd\'hui}} : ' + c.color + ')</option>')
   html += '</select>'
@@ -391,9 +391,9 @@ function electrackWizardStep4() {
   html += '<p><strong>{{Contrat}}</strong> : ' + (kind == '' ? '{{aucun (pas de calcul de coût)}}' : electrack.escape(document.getElementById('sel_electrackWizardKind').selectedOptions[0].textContent)) + '</p>'
   if (withHistory > 0) {
     html += '<div class="checkbox"><label><input type="checkbox" id="cb_electrackWizardImport" checked> {{Importer l\'historique Jeedom de ces appareils}}</label>'
-    html += '<span class="help-block">{{Les statistiques et le comparateur de contrats sont alors exploitables tout de suite. L\'import démarre une dizaine de minutes après la création, en tâche de fond (7 jours d\'historique toutes les 5 minutes). Suivi dans l\'onglet Santé.}}</span></div>'
+    html += '<span class="help-block">{{Les statistiques et le comparateur de contrats sont alors exploitables tout de suite. L\'import démarre une dizaine de minutes après la création, en tâche de fond (7 jours d\'historique toutes les 5 minutes). Suivi dans l\'onglet Suivi du compteur.}}</span></div>'
   }
-  html += '<div class="alert alert-info">{{Les premiers chiffres apparaissent dans les 10 minutes. Vous pourrez ensuite ranger les appareils par pièce, type ou groupe dans l\'onglet Sources.}}</div>'
+  html += '<div class="alert alert-info">{{Les premiers chiffres apparaissent dans les 10 minutes. Vous pourrez ensuite ranger les appareils par pièce, type ou groupe dans l\'onglet Mes appareils.}}</div>'
   document.getElementById('div_electrackWizardStep4').innerHTML = html
 }
 

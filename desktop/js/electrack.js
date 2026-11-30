@@ -475,25 +475,25 @@ function electrackLoadHealth() {
         let info = source.kinds[kind]
         html += '<tr>'
         html += '<td>' + electrack.escape(source.name) + (source.isEnable == 1 ? '' : ' <span class="label label-default">{{inactive}}</span>') + '</td>'
-        html += '<td>' + (kind == 'P' ? '{{Puissance}}' : '{{Index}}') + '</td>'
+        html += '<td>' + (kind == 'P' ? '{{Puissance}}' : '{{Compteur kWh}}') + '</td>'
         if (!info.exists) {
           html += '<td colspan="4"><span class="label label-danger">{{Commande supprimée}} (#' + info.cmd_id + ')</span></td>'
         } else {
           html += '<td>' + electrack.escape(info.value) + ' ' + electrack.escape(info.unit) + ' <small class="text-muted">' + electrack.escape(info.collectDate) + '</small>'
-          if (info.mute) html += ' <span class="label label-warning">{{muette}}</span>'
+          if (info.mute) html += ' <span class="label label-warning">{{plus de nouvelles}}</span>'
           html += '</td>'
           if (info.lastRaw) {
-            html += '<td>' + electrack.escape(info.lastRaw.value) + (kind == 'P' ? ' W' : ' Wh') + ' <small class="text-muted">' + electrack.escape(info.lastRaw.datetime) + '</small></td>'
+            html += '<td class="electrackAdvanced">' + electrack.escape(info.lastRaw.value) + (kind == 'P' ? ' W' : ' Wh') + ' <small class="text-muted">' + electrack.escape(info.lastRaw.datetime) + '</small></td>'
           } else {
-            html += '<td><span class="text-muted">{{pas encore}}</span></td>'
+            html += '<td class="electrackAdvanced"><span class="text-muted">{{pas encore}}</span></td>'
           }
           html += '<td>' + electrackHistoryCell(source, kind) + '</td>'
-          html += '<td>' + (info.anomalies24h > 0 ? '<span class="label label-warning">' + info.anomalies24h + '</span>' : '0') + '</td>'
+          html += '<td class="electrackAdvanced">' + (info.anomalies24h > 0 ? '<span class="label label-warning">' + info.anomalies24h + '</span>' : '0') + '</td>'
         }
         html += '</tr>'
       }
     })
-    document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="6" class="text-center">{{Aucune source}}</td></tr>' : html
+    document.querySelector('#table_electrackHealth tbody').innerHTML = (html == '') ? '<tr><td colspan="6" class="text-center">{{Aucun appareil}}</td></tr>' : html
   })
 }
 
@@ -1115,12 +1115,12 @@ function electrackHistoryCell(_source, _kind) {
     return '<span class="label label-info"><i class="fas fa-sync fa-spin"></i> {{import en cours}} : ' + electrack.escape(h.progress) + '</span>'
   }
   if (h.waiting) {
-    return '<span class="text-muted">{{après la première mesure}}</span>'
+    return '<span class="text-muted">{{possible après la première mesure (10 min)}}</span>'
   }
   if (h.count == 0) {
-    return '<span class="text-muted">' + (h.historized ? '{{rien avant le suivi}}' : '{{commande non historisée}}') + '</span>'
+    return '<span class="text-muted">' + (h.historized ? '{{rien avant le suivi}}' : '{{Jeedom n\'a pas gardé de passé}}') + '</span>'
   }
-  return '<small>' + electrack.escape(h.from.substr(0, 10)) + ' → ' + electrack.escape(h.to.substr(0, 10)) + '</small> '
+  return '<small>{{depuis le}} ' + electrackWizardDate(h.from) + '</small> '
     + '<a class="btn btn-default btn-xs bt_electrackImport" data-id="' + _source.id + '"><i class="fas fa-file-import"></i> {{Importer}}</a>'
 }
 

@@ -21,15 +21,15 @@ $eqLogics = eqLogic::byType($plugin->getId());
 		<legend><i class="fas fa-cog"></i> {{Gestion}}</legend>
 		<!-- Boutons de gestion du plugin -->
 		<div class="eqLogicThumbnailContainer">
-			<div class="cursor eqLogicAction logoPrimary" data-action="add">
+			<div class="cursor logoPrimary" id="bt_electrackWizard">
 				<i class="fas fa-plus-circle"></i>
 				<br>
 				<span>{{Ajouter un compteur}}</span>
 			</div>
-			<div class="cursor logoSecondary" id="bt_electrackWizard">
-				<i class="fas fa-magic"></i>
+			<div class="cursor eqLogicAction logoSecondary electrackAdvanced" data-action="add">
+				<i class="fas fa-pen"></i>
 				<br>
-				<span>{{Assistant}}</span>
+				<span>{{Compteur vide}}</span>
 			</div>
 			<div class="cursor eqLogicAction logoSecondary" data-action="gotoPluginConf">
 				<i class="fas fa-wrench"></i>
@@ -379,18 +379,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<div id="healthtab">
 				<div style="margin:10px 0;">
 					<a class="btn btn-default btn-sm" id="bt_electrackHealthRefresh"><i class="fas fa-sync"></i> {{Actualiser}}</a>
-					<span id="span_electrackCron" style="margin-left:10px;"></span>
+					<span id="span_electrackCron" class="electrackAdvanced" style="margin-left:10px;"></span>
 				</div>
 				<div class="table-responsive">
 					<table id="table_electrackHealth" class="table table-bordered table-condensed">
 						<thead>
 							<tr>
-								<th>{{Source}}</th>
+								<th>{{Appareil}}</th>
 								<th>{{Mesure}}</th>
 								<th>{{Dernière valeur reçue}}</th>
-								<th>{{Dernière valeur enregistrée}}</th>
-								<th>{{Historique Jeedom}} <sup><i class="fas fa-question-circle tooltips" title="{{Si la commande est historisée dans Jeedom, ses valeurs antérieures au suivi peuvent être importées : les statistiques et le comparateur sont alors exploitables tout de suite. L'import tourne en tâche de fond, 7 jours d'historique toutes les 5 minutes.}}"></i></sup></th>
-								<th>{{Anomalies (24 h)}} <sup><i class="fas fa-question-circle tooltips" title="{{Valeurs écartées car impossibles, ou index qui recule (remise à zéro, changement de compteur). Le détail est dans le log du plugin.}}"></i></sup></th>
+								<th class="electrackAdvanced">{{Dernière valeur enregistrée}}</th>
+								<th>{{Passé à importer}} <sup><i class="fas fa-question-circle tooltips" title="{{Si Jeedom a gardé l'historique de cet appareil, il peut être importé : vos statistiques et le comparateur sont alors exploitables tout de suite. L'import se fait en tâche de fond, en quelques dizaines de minutes.}}"></i></sup></th>
+								<th class="electrackAdvanced">{{Anomalies (24 h)}} <sup><i class="fas fa-question-circle tooltips" title="{{Valeurs écartées car impossibles, ou index qui recule (remise à zéro, changement de compteur). Le détail est dans le log du plugin.}}"></i></sup></th>
 							</tr>
 						</thead>
 						<tbody></tbody>
