@@ -155,6 +155,11 @@ class electrackTempo {
 			log::add('electrack', 'warning', __('Historique Tempo en ligne indisponible :', __FILE__) . ' ' . $e->getMessage());
 			return; // nouvel essai au prochain passage
 		}
+		// Une réponse d'erreur est un objet, pas une liste de jours : nouvel essai au prochain passage.
+		if (count($data) > 0 && array_keys($data) !== range(0, count($data) - 1)) {
+			log::add('electrack', 'warning', __('Historique Tempo en ligne indisponible :', __FILE__) . ' ' . $season . ' ' . json_encode($data));
+			return;
+		}
 		$colors = array();
 		foreach ($data as $day) {
 			if (isset($day['dateJour'], self::CODES[$day['codeJour'] ?? 0]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day['dateJour'])) {

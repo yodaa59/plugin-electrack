@@ -63,7 +63,12 @@ class electrackPanel {
 		$unit = array('day' => 'day', 'week' => 'week', 'month' => 'month', 'year' => 'year')[$_period['type']];
 		$date = date('Y-m-d', strtotime(($_direction >= 0 ? '+' : '-') . abs($_direction) . ' ' . $unit, $_period['start']));
 		if ($_years != 0) {
-			$date = date('Y-m-d', strtotime($_years . ' year', strtotime($date)));
+			$shifted = strtotime($_years . ' year', strtotime($date));
+			// 29 février : le 28 de l'année visée, pas le 1er mars.
+			if (date('m-d', $shifted) != substr($date, 5)) {
+				$shifted = strtotime(date('Y-m-01', $shifted) . ' -1 day');
+			}
+			$date = date('Y-m-d', $shifted);
 		}
 		return self::period($_period['type'], $date);
 	}
@@ -262,15 +267,22 @@ class electrackPanel {
 
 		// Comparaison : période précédente (à durée égale) et même période l'an dernier.
 		// Pour la période en cours, on compare à date (même nombre de jours écoulés).
-		$cut = function ($p) use ($_period) {
-			if ($_period['isCurrent'] ?? (time() >= $_period['start'] && time() < $_period['end'])) {
-				$elapsed = strtotime('tomorrow') - $_period['start'];
-				$p['end'] = min($p['end'], $p['start'] + $elapsed);
+		// Les totaux sont par jour : on compare en jours entiers (comptés en jours, pas en secondes,
+		// à cause des changements d'heure). La journée en cours, partielle, n'est pas comparée.
+		$current = $_period['isCurrent'] ?? (time() >= $_period['start'] && time() < $_period['end']);
+		$days = 0;
+		for ($t = $_period['start']; $t < strtotime('tomorrow') && $days < 400; $t = strtotime('+1 day', $t)) {
+			$days++;
+		}
+		$cut = function ($p) use ($current, $days) {
+			if ($current) {
+				$p['end'] = min($p['end'], strtotime('+' . $days . ' days', $p['start']));
 			}
 			return $p;
 		};
-		$prev = self::periodConsumption($_eqLogic, $cut(self::shift($_period, -1)));
-		$lastYear = self::periodConsumption($_eqLogic, $cut(self::shift($_period, 0, -1)));
+		$comparable = !($current && $_period['type'] == 'day');
+		$prev = $comparable ? self::periodConsumption($_eqLogic, $cut(self::shift($_period, -1))) : null;
+		$lastYear = $comparable ? self::periodConsumption($_eqLogic, $cut(self::shift($_period, 0, -1))) : null;
 		$result['comparison'] = array(
 			'current' => $_total,
 			'previous' => $prev,
@@ -283,11 +295,24 @@ class electrackPanel {
 		$slotRows = DB::Prepare('SELECT e.slot, e.flow, SUM(e.energy) energy, MIN(e.coverage) coverage FROM electrack_energy e
 			WHERE e.source_id IN (' . $in . ') AND e.slot >= :from AND e.slot < :to GROUP BY e.slot, e.flow',
 			array('from' => date('Y-m-d H:i:s', $_period['start']), 'to' => date('Y-m-d H:i:s', $_period['end'])), DB::FETCH_TYPE_ALL);
+		$hasSite = $_tree['consumption'] !== null;
+		// Sans compteur général, seuls les appareils branchés directement comptent : un appareil
+		// branché sur un autre est déjà dans sa consommation.
+		$children = array();
+		foreach ($_sources as $source) {
+			if ($source->getParent_id() !== null) {
+				$children[] = (int) $source->getId();
+			}
+		}
+		if (!$hasSite && count($children) > 0) {
+			$slotRows = DB::Prepare('SELECT e.slot, e.flow, SUM(e.energy) energy, MIN(e.coverage) coverage FROM electrack_energy e
+				WHERE e.source_id IN (' . $in . ') AND e.source_id NOT IN (' . implode(',', $children) . ') AND e.slot >= :from AND e.slot < :to GROUP BY e.slot, e.flow',
+				array('from' => date('Y-m-d H:i:s', $_period['start']), 'to' => date('Y-m-d H:i:s', $_period['end'])), DB::FETCH_TYPE_ALL);
+		}
 		$slots = array();
 		foreach ($slotRows as $row) {
 			$slots[$row['slot']][$row['flow']] = array((float) $row['energy'], (int) $row['coverage']);
 		}
-		$hasSite = $_tree['consumption'] !== null;
 		$minByDay = array();
 		foreach ($slots as $slot => $flows) {
 			// Pas complet : les flux qui servent au calcul (réseau, production, batterie pour un compteur
@@ -299,7 +324,8 @@ class electrackPanel {
 				}
 				$complete = $complete && $f[1] >= electrackEnergy::SLOT * 0.9;
 			}
-			if (!$complete) {
+			// Avec compteur général, une demi-heure sans aucune mesure du réseau n'est pas exploitable.
+			if (!$complete || ($hasSite && !isset($flows['grid_import']) && !isset($flows['grid_export']))) {
 				continue;
 			}
 			if ($hasSite) {
@@ -457,6 +483,24 @@ class electrackPanel {
 		}
 		$heaters = array_filter($_sources, function ($s) use ($types) {
 			return $s->getRole() == 'consumption' && $s->getType_id() !== null && in_array((int) $s->getType_id(), $types);
+		});
+		// Un radiateur branché sur un circuit chauffage déjà retenu est déjà compté dans ce circuit.
+		$heaterIds = array_map(function ($s) {
+			return (int) $s->getId();
+		}, $heaters);
+		$byId = array();
+		foreach ($_sources as $source) {
+			$byId[(int) $source->getId()] = $source;
+		}
+		$heaters = array_filter($heaters, function ($s) use ($heaterIds, $byId) {
+			$parent = $s->getParent_id();
+			for ($i = 0; $parent !== null && $i < 50; $i++) {
+				if (in_array((int) $parent, $heaterIds)) {
+					return false;
+				}
+				$parent = isset($byId[(int) $parent]) ? $byId[(int) $parent]->getParent_id() : null;
+			}
+			return true;
 		});
 		if (count($heaters) == 0) {
 			return null;

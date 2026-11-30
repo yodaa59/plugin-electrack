@@ -112,8 +112,9 @@ class electrackComparator {
 		// Abonnement au prorata des jours rejoués (la TVA de l'abonnement dépend de la date).
 		$subscription = 0;
 		$end = strtotime(date('Y-m-d'));
-		for ($t = $end - $_days * 86400; $t < $end; $t += 86400) {
-			$subscription += electrackContract::monthlySubscription($_tariff, $t + 43200) * 12 / 365;
+		// Comme pour le coût réel : chaque jour paie 1/(jours du mois) de l'abonnement mensuel.
+		for ($t = strtotime('-' . $_days . ' days', $end); $t < $end; $t = strtotime('+1 day', $t)) {
+			$subscription += electrackContract::monthlySubscription($_tariff, $t + 43200) / (int) date('t', $t);
 		}
 		$total = $buy - $sell + $subscription;
 		return array(
@@ -141,7 +142,13 @@ class electrackComparator {
 		$results = array();
 		$contract = electrackContract::byEqLogicId($_eqLogic_id);
 		if ($contract !== null && count($contract['tariffs']) > 0) {
-			$current = end($contract['tariffs']);
+			// Les prix en vigueur aujourd'hui (pas une version datée dans le futur).
+			$current = $contract['tariffs'][0];
+			foreach ($contract['tariffs'] as $tariff) {
+				if ($tariff['start_date'] <= date('Y-m-d')) {
+					$current = $tariff;
+				}
+			}
 			$results[] = array('id' => null, 'name' => __('Contrat actuel', __FILE__), 'kind' => $contract['kind'], 'current' => true)
 				+ self::replay($contract['kind'], $current, $profile, $days);
 		}

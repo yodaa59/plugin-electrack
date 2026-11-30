@@ -129,7 +129,7 @@ automatiques (modifiables en options avancées).
   01/08/2026). Avant février 2024, saisissez-la. Le barème est mis à jour avec le plugin.
 - **CTA** (€/mois, HT) : contribution tarifaire d'acheminement. La facture la donne en montant :
   divisez-le par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03 €/mois).
-- **TVA** : laissée vide, 20 % (et 5,5 % sur l'abonnement et la CTA avant le 1er août 2025).
+- **TVA sur l'énergie** : laissée vide, 20 %. L'abonnement et la CTA suivent toujours le taux national (5,5 % avant le 1er août 2025, 20 % ensuite).
 
 Coût TTC = (kWh × (prix HT + accise) + abonnement + CTA) × (1 + TVA). La revente du surplus reste
 hors taxes.

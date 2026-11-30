@@ -1049,7 +1049,7 @@ function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
   html += '<div class="electrackTaxes" style="margin-bottom:6px;' + (taxes.mode == 'ht' ? '' : 'display:none;') + '">'
   html += '{{CTA}} ' + electrackPriceInput('electrackTaxCta', taxes.cta, '0', 'title="{{Contribution tarifaire d\'acheminement : son montant sur la facture divisé par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03).}}"') + ' €/{{mois}} <sup><i class="fas fa-question-circle tooltips" title="{{Contribution tarifaire d\'acheminement : son montant sur la facture divisé par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03).}}"></i></sup>'
   html += '<span class="electrackAdvanced"> &nbsp; {{Accise}} ' + electrackPriceInput('electrackTaxExcise', taxes.excise, '{{auto}}', 'title="{{Vide = barème national (ménages), appliqué à sa date.}}"') + ' €/kWh'
-  html += ' &nbsp; {{TVA}} ' + electrackPriceInput('electrackTaxVat', taxes.vat, '{{auto}}', 'title="{{Vide = taux national : 20 % (5,5 % sur l\'abonnement et la CTA avant le 01/08/2025).}}"') + ' %</span>'
+  html += ' &nbsp; {{TVA sur l\'énergie}} ' + electrackPriceInput('electrackTaxVat', taxes.vat, '{{auto}}', 'title="{{Vide = taux national, 20 %. L\'abonnement et la CTA suivent toujours le taux national (5,5 % avant le 01/08/2025, 20 % ensuite).}}"') + ' %</span>'
   html += '</div>'
   if (kind == 'tempo') {
     let tempo = _tariff.tempo || {}

@@ -313,8 +313,10 @@ class electrackContract {
 	}
 
 	/* Jour Tempo d'un instant : de 6 h à 6 h le lendemain. */
+	/* Jour Tempo (de 6 h à 6 h, heure locale, y compris les jours de changement d'heure). */
 	public static function tempoDay($_ts) {
-		return date('Y-m-d', $_ts - 6 * 3600);
+		$day = date('Y-m-d', $_ts);
+		return ((int) date('G', $_ts) < 6) ? date('Y-m-d', strtotime($day . ' -1 day')) : $day;
 	}
 
 	public static function tempoColor($_day) {
@@ -404,7 +406,9 @@ class electrackContract {
 		if (!is_array($taxes) || ($taxes['mode'] ?? '') != 'ht') {
 			return $subscription;
 		}
-		$vat = ($taxes['vat'] === null) ? self::scaleAt(self::VAT_SUBSCRIPTION, $_ts) : (float) $taxes['vat'];
+		// La TVA saisie est celle de l'énergie ; l'abonnement et la CTA suivent toujours le taux
+		// national (5,5 % avant le 01/08/2025, 20 % ensuite).
+		$vat = self::scaleAt(self::VAT_SUBSCRIPTION, $_ts);
 		return ($subscription + (float) $taxes['cta']) * (1 + $vat / 100);
 	}
 
@@ -497,6 +501,11 @@ class electrackContract {
 
 	/* Relevé de la couleur du jour dans les commandes Jeedom configurées (cronHourly). */
 	public static function readTempoCommands() {
+		// Avant 6 h, le jour Tempo est encore la veille, alors que certaines commandes affichent
+		// déjà la couleur du jour calendaire : relevé à partir de 6 h seulement.
+		if ((int) date('G') < 6) {
+			return;
+		}
 		foreach (DB::Prepare('SELECT eqLogic_id, tempo_cmd_id FROM electrack_contract WHERE kind="tempo" AND tempo_cmd_id IS NOT NULL', array(), DB::FETCH_TYPE_ALL) as $row) {
 			$cmd = cmd::byId($row['tempo_cmd_id']);
 			if (!is_object($cmd)) {
@@ -531,6 +540,7 @@ class electrackContract {
 		if (!is_array($recalc) || count($recalc) == 0) {
 			return 0;
 		}
+		$started = $recalc;
 		self::clearCache();
 		$done = 0;
 		$days = array();
@@ -562,7 +572,20 @@ class electrackContract {
 				$recalc[$eqLogic_id] = date('Y-m-d H:i:s', strtotime($last));
 			}
 		}
-		config::save('recalc', $recalc, 'electrack');
+		// Une demande arrivée pendant ce lot (prix modifié, couleur Tempo) est conservée.
+		$fresh = config::byKey('recalc', 'electrack', array());
+		$fresh = is_array($fresh) ? $fresh : array();
+		foreach ($started as $eqLogic_id => $from) {
+			if (isset($fresh[$eqLogic_id]) && $fresh[$eqLogic_id] != $from) {
+				continue;
+			}
+			if (isset($recalc[$eqLogic_id])) {
+				$fresh[$eqLogic_id] = $recalc[$eqLogic_id];
+			} else {
+				unset($fresh[$eqLogic_id]);
+			}
+		}
+		config::save('recalc', $fresh, 'electrack');
 		foreach (array_keys($days) as $day) {
 			electrackEnergy::rebuildDay($day);
 		}

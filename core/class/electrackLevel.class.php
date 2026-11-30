@@ -350,8 +350,9 @@ class electrackLevel {
 	/*     * ***********************Puissance actuelle*************************** */
 
 	/*
-	 * Puissance actuelle par source et par flux (W). Commande de puissance si elle est récente,
-	 * sinon puissance moyenne du dernier pas de 30 minutes calculé (mise en cache par le cron5).
+	 * Puissance actuelle par source et par flux (W). Avec une commande de puissance : sa valeur si
+	 * elle est récente, 0 au-delà du trou maximal (comme pour le calcul de l'énergie). Sans commande
+	 * de puissance (index seul) : puissance moyenne du dernier pas de 30 minutes (cache du cron5).
 	 */
 	public static function currentFlows() {
 		$sources = electrackSource::all(true);
