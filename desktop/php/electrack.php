@@ -5,10 +5,17 @@ if (!isConnect('admin')) {
 // Déclaration des variables obligatoires
 $plugin = plugin::byId('electrack');
 sendVarToJS('eqType', $plugin->getId());
+$advanced = (config::byKey('advancedMode', 'electrack', 0) == 1);
+sendVarToJS('electrackAdvanced', $advanced);
 $eqLogics = eqLogic::byType($plugin->getId());
 ?>
 
-<div class="row row-overflow">
+<style>
+	.electrackSimple .electrackAdvanced { display: none !important; }
+	.electrackLive { white-space: nowrap; font-weight: bold; }
+	.electrackDevice small { display: block; }
+</style>
+<div class="row row-overflow<?php echo $advanced ? '' : ' electrackSimple'; ?>">
 	<!-- Page d'accueil du plugin -->
 	<div class="col-xs-12 eqLogicThumbnailDisplay">
 		<legend><i class="fas fa-cog"></i> {{Gestion}}</legend>

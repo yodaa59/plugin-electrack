@@ -24,6 +24,15 @@ if (!isConnect()) {
 ?>
 <form class="form-horizontal">
   <fieldset>
+    <legend><i class="fas fa-sliders-h"></i> {{Affichage}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Afficher les options avancées}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Pour les utilisateurs expérimentés : choix des commandes de mesure, rôles réseau et batterie, imbrication des appareils, contrôle des valeurs, onglets Équipement et Commandes. Sans cette option, le plugin choisit tout seul les bons réglages.}}"></i></sup>
+      </label>
+      <div class="col-md-2">
+        <input class="configKey" data-l1key="advancedMode" type="checkbox"/>
+      </div>
+    </div>
     <legend><i class="fas fa-database"></i> {{Données}}</legend>
     <div class="form-group">
       <label class="col-md-4 control-label">{{Conservation des mesures brutes (jours)}}

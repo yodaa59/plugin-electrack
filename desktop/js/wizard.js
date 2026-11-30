@@ -124,7 +124,8 @@ function electrackWizardStep1() {
   let devices = electrackWizardDevices().filter(d => d.P.length > 0 || d.E.length > 0)
   devices.sort((a, b) => (b.eqLogic_id == data.suggestedMain) - (a.eqLogic_id == data.suggestedMain))
   devices.forEach(function(d) {
-    html += '<option value="' + d.eqLogic_id + '"' + (d.eqLogic_id == data.suggestedMain ? ' selected' : '') + '>' + electrack.escape(d.name) + ' (' + electrack.escape(d.plugin) + ')' + (d.used ? ' - {{déjà suivi}}' : '') + '</option>'
+    let live = electrackLiveText(d.P[0]) || electrackLiveText(d.E[0])
+    html += '<option value="' + d.eqLogic_id + '"' + (d.eqLogic_id == data.suggestedMain ? ' selected' : '') + '>' + electrack.escape(d.name) + (live ? ' — ' + electrack.escape(live) : '') + (d.used ? ' ({{déjà suivi}})' : '') + '</option>'
   })
   html += '</select>'
   if (data.suggestedMain) {
@@ -144,51 +145,106 @@ function electrackWizardMainCmds() {
     div.innerHTML = '<div class="alert alert-info col-sm-offset-3 col-sm-6">{{Pas de problème : le compteur additionnera vos appareils. Il n\'y aura simplement pas de « non mesuré ».}}</div><div class="clearfix"></div>'
     return
   }
-  let html = '<div class="form-group"><label class="col-sm-3 control-label">{{Ce qu\'il mesure}}</label><div class="col-sm-6"><select class="form-control" id="sel_electrackWizardMainRole">'
+  let html = '<div class="form-group"><label class="col-sm-3 control-label">{{En ce moment}}</label><div class="col-sm-6"><p class="form-control-static electrackLiveMain"></p>'
+  html += '<span class="help-block">{{Ces valeurs doivent correspondre à ce qu\'affiche votre compteur.}}</span></div></div>'
+  html += '<div class="form-group electrackAdvanced"><label class="col-sm-3 control-label">{{Ce qu\'il mesure}}</label><div class="col-sm-6"><select class="form-control" id="sel_electrackWizardMainRole">'
   electrackWizard.MAIN_ROLES.forEach(function(role) {
     let label = { grid_import: '{{L\'électricité achetée au réseau (cas habituel)}}', grid: '{{Le réseau, en valeur signée : + achat, − renvoi (pince, compteur bidirectionnel)}}', consumption: '{{La consommation totale de la maison}}' }[role]
     html += '<option value="' + role + '">' + label + '</option>'
   })
   html += '</select></div></div>'
-  html += '<div class="form-group"><label class="col-sm-3 control-label">{{Puissance}}</label><div class="col-sm-6">' + electrackCmdSelect(device.P, 'P') + '</div></div>'
-  html += '<div class="form-group"><label class="col-sm-3 control-label">{{Index}} <sup><i class="fas fa-question-circle tooltips" title="{{Le compteur d\'énergie cumulée (kWh). Plus fiable que la puissance : rien n\'est perdu après une coupure.}}"></i></sup></label><div class="col-sm-6">' + electrackCmdSelect(device.E, 'E') + '</div></div>'
+  html += '<div class="form-group electrackAdvanced"><label class="col-sm-3 control-label">{{Mesure de puissance}}</label><div class="col-sm-6">' + electrackCmdSelect(device.P, 'P') + '</div></div>'
+  html += '<div class="form-group electrackAdvanced"><label class="col-sm-3 control-label">{{Compteur kWh}} <sup><i class="fas fa-question-circle tooltips" title="{{L\'énergie cumulée (kWh), comme l\'index du compteur. Plus fiable que la puissance : rien n\'est perdu après une coupure.}}"></i></sup></label><div class="col-sm-6">' + electrackCmdSelect(device.E, 'E') + '</div></div>'
   html += '<div class="col-sm-offset-3 col-sm-6" id="div_electrackWizardMainHistory"></div><div class="clearfix"></div>'
   div.innerHTML = html
   electrackWizardMainHistory()
+}
+
+/* Valeur actuelle d'une commande, lisible : « 180 W », « 1 234 kWh ». */
+function electrackLiveText(_cmd) {
+  if (!_cmd || _cmd.value === null || _cmd.value === undefined || _cmd.value === '') return ''
+  let value = Number(_cmd.value)
+  let text = isNaN(value) ? String(_cmd.value) : value.toLocaleString(undefined, { maximumFractionDigits: (Math.abs(value) >= 100 ? 0 : 2) })
+  return text + ' ' + (_cmd.unit || '')
+}
+
+/* Valeurs actuelles des mesures choisies dans une ligne (ou un bloc) d'appareil. */
+function electrackLiveHtml(_device, _scope) {
+  let parts = []
+  _scope.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
+    let cmd = _device[select.getAttribute('data-kind')].find(c => String(c.id) == select.value)
+    let text = electrackLiveText(cmd)
+    if (text != '') parts.push(text)
+  })
+  return (parts.length > 0) ? parts.join(' · ') : '<span class="text-muted">{{aucune valeur}}</span>'
 }
 
 function electrackWizardMainHistory() {
   let device = electrackWizardDevice(document.getElementById('sel_electrackWizardMain').value)
   let div = document.getElementById('div_electrackWizardMainHistory')
   if (!device || !div) return
-  let ids = Array.from(document.querySelectorAll('#div_electrackWizardMainCmds .electrackDiscoverCmd')).map(s => s.value).filter(v => v != '')
+  let scope = document.getElementById('div_electrackWizardMainCmds')
+  scope.querySelector('.electrackLiveMain').innerHTML = electrackLiveHtml(device, scope)
+  let ids = Array.from(scope.querySelectorAll('.electrackDiscoverCmd')).map(s => s.value).filter(v => v != '')
   let from = electrackWizardHistory(device, ids)
   div.innerHTML = from ? '<span class="help-block"><i class="fas fa-history"></i> {{Historique Jeedom disponible depuis le}} ' + electrackWizardDate(from) + '</span>' : ''
 }
 
+/* Nom lisible d'un appareil : « Prise Serveurs » et, dessous, la pièce et le plugin. */
+function electrackDeviceHtml(_device) {
+  let match = /^\[(.*)\]\[(.*)\]$/.exec(_device.name)
+  let name = match ? match[2] : _device.name
+  let place = match ? match[1] : ''
+  return '<strong>' + electrack.escape(name) + '</strong><small class="text-muted">' + electrack.escape(place) + ' · ' + electrack.escape(_device.plugin) + '</small>'
+}
+
+function electrackRoleLabel(_role) {
+  const labels = { consumption: '{{Un appareil ou un circuit}}', production: '{{Ma production (solaire…)}}', grid_import: '{{Ce que j\'achète au réseau}}', grid_export: '{{Ce que je renvoie au réseau}}' }
+  return labels[_role] || (electrack.roles[_role] || {}).name || _role
+}
+
+/* Ce que c'est : choix simples, les rôles réseau et batterie en mode avancé. */
+function electrackRoleSelect(_cls) {
+  const simple = { consumption: '{{Un appareil ou un circuit}}', production: '{{Ma production (solaire…)}}' }
+  let html = '<select class="form-control input-sm ' + _cls + '">'
+  for (const key in electrack.roles) {
+    if (simple[key]) {
+      html += '<option value="' + key + '">' + simple[key] + '</option>'
+    } else if (electrackAdvanced) {
+      html += '<option value="' + key + '">' + electrack.escape(electrack.roles[key].name) + '</option>'
+    }
+  }
+  return html + '</select>'
+}
+
 /* Étape 2 : appareils mesurés */
 function electrackWizardStep2() {
-  let html = '<p>{{Cochez les appareils dont vous voulez suivre la consommation : prises connectées, pinces sur un circuit, onduleur solaire… Vous pourrez en ajouter ou en retirer plus tard, dans l\'onglet Sources du compteur.}}</p>'
-  html += '<div class="alert alert-warning">{{Ne cochez pas les totaux déjà calculés (résumés, virtuels qui additionnent d\'autres appareils) : la même énergie serait comptée deux fois.}}</div>'
-  html += '<div style="margin-bottom:8px;"><input class="form-control input-sm" id="in_electrackWizardFilter" placeholder="{{Filtrer par nom}}" style="width:250px;display:inline-block;"> '
+  let html = '<p>{{Cochez les appareils dont vous voulez suivre la consommation : prises connectées, modules sur un circuit, onduleur solaire… Vous pourrez en ajouter ou en retirer plus tard.}}</p>'
+  html += '<div class="alert alert-warning">{{Ne cochez pas les « résumés » ni les totaux qui additionnent déjà d\'autres appareils : la même consommation serait comptée deux fois.}}</div>'
+  html += '<div style="margin-bottom:8px;"><input class="form-control input-sm" id="in_electrackWizardFilter" placeholder="{{Rechercher un appareil}}" style="width:250px;display:inline-block;"> '
   html += '<span id="span_electrackWizardCount" class="text-muted" style="margin-left:10px;"></span></div>'
-  html += '<div class="table-responsive" style="max-height:450px;overflow:auto;"><table class="table table-condensed table-bordered" id="table_electrackWizardDevices"><thead><tr>'
-  html += '<th style="width:30px;"></th><th>{{Appareil}}</th><th>{{Puissance (W)}}</th><th>{{Index (kWh)}}</th><th>{{Ce que c\'est}}</th></tr></thead><tbody>'
+  html += '<div class="table-responsive" style="max-height:450px;overflow:auto;"><table class="table table-condensed" id="table_electrackWizardDevices"><thead><tr>'
+  html += '<th style="width:30px;"></th><th>{{Appareil}}</th><th>{{En ce moment}}</th>'
+  html += '<th class="electrackAdvanced">{{Mesure de puissance}}</th><th class="electrackAdvanced">{{Compteur kWh}}</th><th style="width:230px;">{{C\'est…}}</th></tr></thead><tbody>'
   electrackWizardDevices().forEach(function(d) {
     let notes = []
     if (d.used) notes.push('{{déjà suivi}}')
-    if (d.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : approximation}}')
+    if (d.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : valeur approchée}}')
     html += '<tr data-id="' + d.eqLogic_id + '"><td><input type="checkbox" class="electrackWizardCheck"></td>'
-    html += '<td>' + electrack.escape(d.name) + ' <span class="label label-default">' + electrack.escape(d.plugin) + '</span>'
-    html += '<br><small class="text-muted electrackWizardNotes">' + notes.join(', ') + '</small></td>'
-    html += '<td>' + electrackCmdSelect(d.P, 'P') + '</td><td>' + electrackCmdSelect(d.E, 'E') + '</td>'
-    html += '<td><select class="form-control input-sm electrackDiscoverRole">' + electrack.roleOptions() + '</select></td></tr>'
+    html += '<td class="electrackDevice">' + electrackDeviceHtml(d) + (notes.length > 0 ? '<small class="text-warning">' + notes.join(', ') + '</small>' : '') + '</td>'
+    html += '<td class="electrackLive"></td>'
+    html += '<td class="electrackAdvanced">' + electrackCmdSelect(d.P, 'P') + '</td><td class="electrackAdvanced">' + electrackCmdSelect(d.E, 'E') + '</td>'
+    html += '<td>' + electrackRoleSelect('electrackDiscoverRole') + '</td></tr>'
   })
   html += '</tbody></table></div>'
   let div = document.getElementById('div_electrackWizardStep2')
   div.innerHTML = html
   div.querySelectorAll('tr[data-id]').forEach(function(tr) {
-    tr.querySelector('.electrackDiscoverRole').value = electrackWizardDevice(tr.getAttribute('data-id')).role
+    let device = electrackWizardDevice(tr.getAttribute('data-id'))
+    let select = tr.querySelector('.electrackDiscoverRole')
+    select.value = device.role
+    if (select.value == '') select.value = 'consumption'
+    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(device, tr)
   })
   electrackWizardCount()
 }
@@ -280,15 +336,15 @@ function electrackWizardStep4() {
   let sources = electrackWizardSources()
   let kind = document.getElementById('sel_electrackWizardKind').value
   let html = '<p><strong>{{Compteur}}</strong> : ' + electrack.escape(document.getElementById('in_electrackWizardName').value) + '</p>'
-  html += '<table class="table table-condensed table-bordered" style="max-width:900px;"><thead><tr><th>{{Appareil}}</th><th>{{Ce que c\'est}}</th><th>{{Mesure}}</th><th>{{Historique Jeedom}}</th></tr></thead><tbody>'
+  html += '<table class="table table-condensed table-bordered" style="max-width:900px;"><thead><tr><th>{{Appareil}}</th><th>{{C\'est…}}</th><th class="electrackAdvanced">{{Mesure}}</th><th>{{Historique Jeedom}}</th></tr></thead><tbody>'
   let withHistory = 0
   sources.forEach(function(source) {
     let measure = []
     if (source.energy_cmd_id) measure.push('{{index}}')
     if (source.power_cmd_id) measure.push('{{puissance}}')
     if (source.historyFrom) withHistory++
-    html += '<tr><td>' + electrack.escape(source.displayName) + '</td><td>' + electrack.escape((electrack.roles[source.role] || {}).name || source.role) + '</td>'
-    html += '<td>' + measure.join(' + ') + '</td><td>' + (source.historyFrom ? '{{depuis le}} ' + electrackWizardDate(source.historyFrom) : '-') + '</td></tr>'
+    html += '<tr><td>' + electrack.escape(source.displayName) + '</td><td>' + electrack.escape(electrackRoleLabel(source.role)) + '</td>'
+    html += '<td class="electrackAdvanced">' + measure.join(' + ') + '</td><td>' + (source.historyFrom ? '{{depuis le}} ' + electrackWizardDate(source.historyFrom) : '-') + '</td></tr>'
   })
   html += '</tbody></table>'
   html += '<p><strong>{{Contrat}}</strong> : ' + (kind == '' ? '{{aucun (pas de calcul de coût)}}' : electrack.escape(document.getElementById('sel_electrackWizardKind').selectedOptions[0].textContent)) + '</p>'
@@ -396,8 +452,10 @@ document.querySelector('.eqLogicThumbnailDisplay').addEventListener('change', fu
   } else if (event.target.classList.contains('electrackWizardCheck')) {
     electrackWizardCount()
   } else if (event.target.closest('#table_electrackWizardDevices .electrackDiscoverCmd')) {
-    // Choisir une commande coche l'appareil.
-    event.target.closest('tr').querySelector('.electrackWizardCheck').checked = true
+    // Choisir une mesure coche l'appareil.
+    let tr = event.target.closest('tr')
+    tr.querySelector('.electrackWizardCheck').checked = true
+    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(electrackWizardDevice(tr.getAttribute('data-id')), tr)
     electrackWizardCount()
   }
 })

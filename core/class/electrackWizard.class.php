@@ -44,7 +44,19 @@ class electrackWizard {
 				}
 				unset($cmd);
 			}
-			if ($device['derived'] || $device['isEnable'] != 1 || $device['used']) {
+			if ($device['derived'] || $device['isEnable'] != 1) {
+				continue;
+			}
+			// Valeur actuelle : l'utilisateur reconnaît son appareil sans connaître les commandes.
+			foreach (array('P', 'E') as $kind) {
+				foreach ($device[$kind] as &$cmd) {
+					$object = cmd::byId($cmd['id']);
+					$cmd['value'] = is_object($object) ? $object->execCmd() : null;
+					$cmd['valueDate'] = is_object($object) ? $object->getValueDate() : null;
+				}
+				unset($cmd);
+			}
+			if ($device['used']) {
 				continue;
 			}
 			$score = (count($device['E']) > 0 ? 2 : 0) + (count($device['P']) > 0 ? 1 : 0);
