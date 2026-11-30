@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Couleur Tempo sur internet (option), avec l'historique ; commandes couleur du jour et de demain
 - Prix HT avec accise (barème national), CTA et TVA, ou prix TTC
 - Assistant de première configuration : compteur, appareils, contrat, import de l'historique
 - Compteurs généraux et sources de mesure (puissance, index, valeurs signées)

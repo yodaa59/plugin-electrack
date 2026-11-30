@@ -24,6 +24,7 @@ require_once __DIR__ . '/electrackPanel.class.php';
 require_once __DIR__ . '/electrackHistory.class.php';
 require_once __DIR__ . '/electrackComparator.class.php';
 require_once __DIR__ . '/electrackWizard.class.php';
+require_once __DIR__ . '/electrackTempo.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -279,6 +280,9 @@ class electrack extends eqLogic {
 		config::remove('recalc', __CLASS__);
 		config::remove('imports', __CLASS__);
 		config::remove('autoImport', __CLASS__);
+		config::remove('tempoOnline', __CLASS__);
+		config::remove('tempoBackfill', __CLASS__);
+		config::remove('tempoLastFetch', __CLASS__);
 	}
 
 	/*     * ***********************Collecte*************************** */
@@ -405,6 +409,11 @@ class electrack extends eqLogic {
 			log::add(__CLASS__, 'error', __('Erreur lors de l\'import de l\'historique :', __FILE__) . ' ' . $e->getMessage());
 		}
 		try {
+			electrackTempo::backfillStep();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la récupération des couleurs Tempo :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
 			electrackContract::recalcStep();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors du recalcul des coûts :', __FILE__) . ' ' . $e->getMessage());
@@ -420,6 +429,8 @@ class electrack extends eqLogic {
 	public static function cronHourly() {
 		try {
 			electrackContract::readTempoCommands();
+			electrackTempo::refresh();
+			electrackTempo::updateCommands();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors du relevé de la couleur Tempo :', __FILE__) . ' ' . $e->getMessage());
 		}

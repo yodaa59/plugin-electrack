@@ -68,6 +68,7 @@ class electrackWizard {
 			'objects' => $objects,
 			'roles' => electrackSource::ROLES,
 			'templates' => electrackContract::templates(),
+			'tempoOnline' => electrackTempo::enabled(),
 			'meters' => count(array_filter(eqLogic::byType('electrack'), function ($eqLogic) {
 				return !$eqLogic->isLevel();
 			})),
@@ -179,6 +180,13 @@ class electrackWizard {
 			}
 			electrack::updateListener();
 			throw new Exception($e->getMessage());
+		}
+		if (!empty($_data['tempoOnline']) && $contract !== null && $contract['kind'] == 'tempo' && !electrackTempo::enabled()) {
+			try {
+				electrackTempo::setEnabled(true);
+			} catch (Throwable $e) {
+				log::add('electrack', 'warning', $e->getMessage());
+			}
 		}
 		if (!empty($_data['importHistory'])) {
 			$ids = array();

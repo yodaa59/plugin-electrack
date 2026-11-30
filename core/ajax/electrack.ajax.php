@@ -136,6 +136,7 @@ try {
             'templates' => electrackContract::templates(),
             'tempo' => DB::Prepare('SELECT day, color, origin FROM electrack_tempo WHERE day >= :from ORDER BY day DESC', array('from' => date('Y-m-d', strtotime('-14 days'))), DB::FETCH_TYPE_ALL),
             'recalc' => (is_array($recalc) && isset($recalc[$eqLogic_id])) ? $recalc[$eqLogic_id] : null,
+            'tempoOnline' => electrackTempo::status(),
         ));
     }
 
@@ -159,6 +160,12 @@ try {
             }
         }
         ajax::success(array('recalcFrom' => $from));
+    }
+
+    if (init('action') == 'setTempoOnline') {
+        electrackTempo::setEnabled(init('enabled') == 1);
+        electrackTempo::updateCommands();
+        ajax::success(electrackTempo::status());
     }
 
     if (init('action') == 'setTempo') {

@@ -651,6 +651,7 @@ function electrackLoadContract() {
     recalc.style.display = result.recalc ? '' : 'none'
     recalc.innerHTML = result.recalc ? '<i class="fas fa-sync fa-spin"></i> {{Recalcul des coûts en cours depuis le}} ' + result.recalc.substr(0, 10) + ' {{(par petits lots, toutes les 5 minutes)}}' : ''
     electrackRenderTempoDays(result.tempo)
+    electrackRenderTempoOnline(result.tempoOnline)
     electrackContractVisibility()
     electrackLoadOffers()
   })
@@ -1049,4 +1050,22 @@ document.addEventListener('change', function(event) {
   if (event.target.classList && event.target.classList.contains('electrackTaxMode')) {
     event.target.closest('.electrackTariff').querySelector('.electrackTaxes').style.display = (event.target.value == 'ht') ? '' : 'none'
   }
+})
+
+/* Couleur Tempo en ligne */
+function electrackRenderTempoOnline(_status) {
+  document.getElementById('cb_electrackTempoOnline').checked = _status.enabled
+  let text = ''
+  if (_status.enabled) {
+    text = _status.known + ' {{jours connus}}'
+    if (_status.backfillRemaining > 0) text += ', {{récupération de l\'historique en cours}} (' + _status.backfillRemaining + ' {{saison(s) restante(s)}})'
+    if (_status.lastFetch) text += ', {{dernière mise à jour le}} ' + _status.lastFetch
+  }
+  document.getElementById('span_electrackTempoOnline').textContent = text
+}
+
+document.getElementById('cb_electrackTempoOnline').addEventListener('change', function() {
+  electrack.ajax('setTempoOnline', { enabled: this.checked ? 1 : 0 }, function() {
+    electrackLoadContract()
+  })
 })

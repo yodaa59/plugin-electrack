@@ -85,6 +85,12 @@ prix de votre facture.
 - **Tempo** : horaires des heures creuses et prix pour chaque couleur de jour. La couleur du jour est
   lue chaque heure dans une commande Jeedom (téléinfo du Linky, autre plugin) et enregistrée. Le jour
   Tempo va de 6 h à 6 h le lendemain. Une couleur peut être corrigée à la main.
+  Sans commande Jeedom, cochez **Récupérer la couleur sur internet** : le plugin interroge chaque
+  heure le service gratuit api-couleur-tempo.fr (couleur du jour et du lendemain) et, à l'activation,
+  récupère les couleurs passées, pour chiffrer l'historique et le comparateur. Aucune donnée n'est
+  envoyée. Une couleur lue dans une commande ou saisie à la main reste prioritaire. Le compteur a
+  alors deux commandes, **Couleur Tempo du jour** et **Couleur Tempo de demain** (BLEU, BLANC, ROUGE,
+  vide si inconnue), utilisables dans les scénarios.
 - **Personnalisé** : autant de plages que nécessaire, avec des jours (6,7 pour le week-end).
 
 Indiquez aussi l'abonnement (€ par mois), la puissance souscrite et, si vous revendez votre production,

@@ -213,6 +213,8 @@ function electrackWizardStep3() {
   if (electrackWizard.data.tempoCmds.length == 0) {
     html += '<span class="help-block">{{Aucune commande donnant la couleur du jour n\'a été trouvée.}}</span>'
   }
+  html += '<div class="checkbox"><label><input type="checkbox" id="cb_electrackWizardTempoOnline"' + (electrackWizard.data.tempoOnline ? ' checked' : '') + '> {{Récupérer la couleur sur internet}}</label>'
+  html += '<span class="help-block">{{Service gratuit api-couleur-tempo.fr : couleur du jour, du lendemain et des jours passés. Aucune donnée n\'est envoyée. Une commande Jeedom choisie au-dessus reste prioritaire.}}</span></div>'
   html += '</div></div>'
   html += '</fieldset></form>'
   html += '<div id="div_electrackWizardTariff" class="electrackWizardContract" style="max-width:800px;"></div>'
@@ -335,7 +337,8 @@ function electrackWizardCreate() {
     object_id: document.getElementById('sel_electrackWizardObject').value,
     sources: electrackWizardSources().map(s => ({ name: '', role: s.role, power_cmd_id: s.power_cmd_id, energy_cmd_id: s.energy_cmd_id })),
     contract: contract,
-    importHistory: importBox ? importBox.checked : false
+    importHistory: importBox ? importBox.checked : false,
+    tempoOnline: (kind == 'tempo' && document.getElementById('cb_electrackWizardTempoOnline').checked)
   }
   let button = document.getElementById('bt_electrackWizardCreate')
   button.classList.add('disabled')

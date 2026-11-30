@@ -347,6 +347,11 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				</div>
 				<div class="electrackContractTempo" style="margin-top:15px;">
 					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo enregistrées}}</legend>
+					<div class="checkbox">
+						<label><input type="checkbox" id="cb_electrackTempoOnline"> {{Récupérer la couleur sur internet}}</label>
+						<sup><i class="fas fa-question-circle tooltips" title="{{Utile si aucune commande Jeedom ne donne la couleur. Le plugin interroge chaque heure le service gratuit api-couleur-tempo.fr (couleur du jour et du lendemain) et, à l'activation, récupère les couleurs passées pour chiffrer l'historique. Aucune donnée n'est envoyée. Une couleur lue dans une commande Jeedom ou saisie à la main reste prioritaire.}}"></i></sup>
+						<span id="span_electrackTempoOnline" class="text-muted" style="margin-left:10px;"></span>
+					</div>
 					<div id="div_electrackTempoDays"></div>
 				</div>
 			</div><!-- /.tabpanel #contracttab-->

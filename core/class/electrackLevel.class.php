@@ -62,11 +62,14 @@ class electrackLevel {
 		'selfsufficiency_day' => array('Autoproduction du jour', '%', 'production'),
 		'battery_charge_day' => array('Charge batterie du jour', 'kWh', 'battery'),
 		'battery_discharge_day' => array('Décharge batterie du jour', 'kWh', 'battery'),
+		'tempo_today' => array('Couleur Tempo du jour', '', 'tempo'),
+		'tempo_tomorrow' => array('Couleur Tempo de demain', '', 'tempo'),
 	);
 
 	/* Ce que possède un compteur : production, batterie. */
 	public static function meterFeatures($_eqLogic) {
-		$features = array('production' => false, 'battery' => false, 'contract' => electrackContract::byEqLogicId($_eqLogic->getId()) !== null);
+		$contract = electrackContract::byEqLogicId($_eqLogic->getId());
+		$features = array('production' => false, 'battery' => false, 'contract' => $contract !== null, 'tempo' => $contract !== null && $contract['kind'] == 'tempo');
 		foreach (electrackSource::byEqLogicId($_eqLogic->getId()) as $source) {
 			if ($source->getRole() == 'production') {
 				$features['production'] = true;
@@ -449,10 +452,10 @@ class electrackLevel {
 				$cmd->setEqLogic_id($_eqLogic->getId());
 				$cmd->setLogicalId($logicalId);
 				$cmd->setType('info');
-				$cmd->setSubType('numeric');
+				$cmd->setSubType(($def[1] === '') ? 'string' : 'numeric');
 				$cmd->setName(__($def[0], __FILE__));
 				$cmd->setUnite($def[1]);
-				$cmd->setIsHistorized(1);
+				$cmd->setIsHistorized(($def[1] === '') ? 0 : 1);
 				$cmd->setOrder($order);
 				$cmd->setConfiguration('historizeRound', ($def[1] == 'kWh') ? 3 : ((in_array($def[1], array('%', '€'))) ? 2 : 0));
 				if ($logicalId == 'power') {
