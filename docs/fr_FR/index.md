@@ -83,7 +83,7 @@ Dans la configuration du plugin :
 
 L'onglet **Mon contrat** d'un compteur décrit votre offre d'électricité, pour chiffrer la
 consommation en euros. En haut, un résumé indique le prix du kWh et l'abonnement d'aujourd'hui, taxes
-comprises. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
+comprises. Dessous, deux sous-onglets : **Mes prix** et **Comparatif**. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
 prix de votre facture. Le contrat est enregistré avec le bouton **Sauvegarder** du compteur.
 
 - **Base** : un seul prix du kWh.
@@ -124,17 +124,16 @@ hors taxes.
 s'appliquent (elle figure sur la facture ou le courrier du fournisseur), puis reprend les prix
 précédents : modifiez seulement ceux qui ont changé. Chaque kWh reste compté au prix de son époque.
 Des prix ajoutés ou corrigés après coup déclenchent le recalcul des coûts depuis leur date, en
-tâche de fond. Chaque période de prix est résumée sur une ligne (**Modifier** pour la détailler) ;
-celle qui s'applique aujourd'hui porte l'étiquette « en vigueur ».
+tâche de fond. Les périodes de prix sont listées de la plus récente à la plus ancienne, chacune
+résumée sur une ligne (**Modifier** pour la détailler) ; celle qui s'applique aujourd'hui porte
+l'étiquette « en vigueur ».
 
 Le coût d'un appareil est son énergie au prix du moment (sans tenir compte de la part couverte par
 une production solaire). Le coût du compteur comprend l'abonnement, au prorata des jours.
 
 ### Comparer avec d'autres offres
 
-En bas de l'onglet, cliquez sur **Comparer avec d'autres offres** pour l'ouvrir.
-
-En bas de l'onglet **Mon contrat**, saisissez les offres qui vous intéressent à partir de leur grille
+Dans le sous-onglet **Comparatif** de **Mon contrat**, saisissez les offres qui vous intéressent à partir de leur grille
 tarifaire (le plugin ne tient pas de catalogue), puis cliquez sur **Comparer**. Le plugin rejoue
 votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre et avec
 votre contrat actuel, revente comprise, et classe les offres de la moins chère à la plus chère.
@@ -213,6 +212,20 @@ puissance actuelle, énergie du jour, du mois et de l'année, non mesuré du jou
 Avec un contrat, s'ajoutent le coût du jour, du mois et de l'année (abonnement compris pour les
 compteurs). Avec une production, s'ajoutent la production, l'injection, l'autoconsommation et l'autoproduction
 du jour ; avec une batterie, sa charge et sa décharge du jour.
+
+### Groupes
+
+Un groupe additionne plusieurs appareils, même s'ils dépendent de compteurs différents (Serveurs,
+Chauffage du bas…). Sur la page d'accueil du plugin, **Créer un groupe** : donnez-lui un nom et cochez
+ses appareils (leur puissance du moment aide à les reconnaître). Le groupe devient un équipement, dans
+**Suivis pour le dashboard**, avec sa puissance, son énergie et son coût du jour, du mois et de
+l'année. Un appareil branché sur un circuit déjà coché n'est pas compté deux fois (c'est indiqué
+dans la liste).
+
+Pour modifier un groupe, ouvrez son équipement : ses appareils sont dans l'onglet **Équipement**,
+à cocher ou décocher, puis **Sauvegarder**. Renommer l'équipement renomme le groupe. Supprimer
+l'équipement supprime le groupe (les appareils ne sont pas touchés). Le champ **Groupes** de chaque
+appareil, dans **Mes appareils**, reste utilisable.
 
 Depuis la Répartition, **Créer l'équipement** ajoute un équipement pour une pièce, un groupe, un type
 ou une catégorie, avec sa puissance actuelle et son énergie du jour, du mois et de l'année. Il

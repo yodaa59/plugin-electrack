@@ -117,6 +117,30 @@ try {
         ajax::success(electrackLevel::breakdown(init('level', 'object'), date('Y-m-d', strtotime($period[0])), date('Y-m-d', strtotime($period[1]))));
     }
 
+    if (init('action') == 'groupChoices') {
+        $group_id = null;
+        if (is_object($meter)) {
+            if ($meter->getConfiguration('level') != 'group') {
+                throw new Exception(__('Cet équipement n\'est pas un groupe', __FILE__));
+            }
+            $group_id = $meter->getConfiguration('level_key');
+        }
+        ajax::success(electrackLevel::groupChoices($group_id));
+    }
+
+    if (init('action') == 'createGroup') {
+        $eqLogic = electrackLevel::createGroup(init('name'), json_decode(init('sources'), true));
+        ajax::success(array('id' => $eqLogic->getId()));
+    }
+
+    if (init('action') == 'saveGroupMembers') {
+        if (!is_object($meter) || $meter->getConfiguration('level') != 'group') {
+            throw new Exception(__('Cet équipement n\'est pas un groupe', __FILE__));
+        }
+        electrackLevel::setGroupMembers($meter->getConfiguration('level_key'), json_decode(init('sources'), true));
+        ajax::success();
+    }
+
     if (init('action') == 'createLevelEqLogic') {
         $eqLogic = electrackLevel::createLevelEqLogic(init('level'), init('key'));
         ajax::success(array('id' => $eqLogic->getId()));

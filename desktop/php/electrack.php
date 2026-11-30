@@ -26,6 +26,11 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<br>
 				<span>{{Ajouter un compteur}}</span>
 			</div>
+			<div class="cursor logoSecondary" id="bt_electrackGroupNew">
+				<i class="fas fa-object-group"></i>
+				<br>
+				<span>{{Créer un groupe}}</span>
+			</div>
 			<div class="cursor eqLogicAction logoSecondary electrackAdvanced" data-action="add">
 				<i class="fas fa-pen"></i>
 				<br>
@@ -38,6 +43,19 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			</div>
 		</div>
 		<div id="div_electrackWizard" style="display:none;"></div>
+		<div id="div_electrackGroupNew" style="display:none;">
+			<legend><i class="fas fa-object-group"></i> {{Créer un groupe}}</legend>
+			<p class="text-muted">{{Un groupe additionne plusieurs appareils, même s'ils dépendent de compteurs différents (ex. « Serveurs », « Chauffage du bas »). Il devient un équipement avec sa puissance, son énergie et son coût, pour le dashboard et les scénarios.}}</p>
+			<div class="form-inline" style="margin-bottom:10px;">
+				<label>{{Nom du groupe}}</label>
+				<input class="form-control" id="in_electrackGroupName" placeholder="{{ex. Serveurs}}" style="width:250px;">
+			</div>
+			<div id="div_electrackGroupNewList"></div>
+			<div style="margin-top:10px;">
+				<a class="btn btn-success" id="bt_electrackGroupCreate"><i class="fas fa-check"></i> {{Créer le groupe}}</a>
+				<a class="btn btn-default" id="bt_electrackGroupCancel">{{Annuler}}</a>
+			</div>
+		</div>
 		<div id="div_electrackHome">
 		<legend><i class="fas fa-table"></i> {{Mes compteurs}}</legend>
 		<?php
@@ -222,6 +240,11 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						</div>
 					</fieldset>
 				</form>
+				<div class="col-xs-12" id="div_electrackGroupMembers" style="display:none;">
+					<legend><i class="fas fa-object-group"></i> {{Appareils du groupe}}</legend>
+					<p class="text-muted">{{Cochez les appareils à additionner, puis sauvegardez. Supprimer cet équipement supprime le groupe (les appareils ne sont pas touchés).}}</p>
+					<div id="div_electrackGroupMembersList"></div>
+				</div>
 			</div><!-- /.tabpanel #eqlogictab-->
 
 			<!-- Onglet des sources de mesure -->
@@ -269,6 +292,12 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<div role="tabpanel" class="tab-pane" id="contracttab">
 				<div id="div_electrackRecalc" class="alert alert-info" style="display:none;margin-top:10px;"></div>
 				<div id="div_electrackContractSummary" style="margin-top:10px;"></div>
+				<ul class="nav nav-pills electrackContractField" style="margin-top:10px;">
+					<li class="active"><a href="#electrackPricesPane" data-toggle="pill" id="bt_electrackPricesPane"><i class="fas fa-euro-sign"></i> {{Mes prix}}</a></li>
+					<li><a href="#electrackComparePane" data-toggle="pill" id="bt_electrackComparePane"><i class="fas fa-balance-scale"></i> {{Comparatif}}</a></li>
+				</ul>
+				<div class="tab-content">
+				<div class="tab-pane active" id="electrackPricesPane">
 				<form class="form-horizontal" style="margin-top:10px;" onsubmit="return false;">
 					<fieldset>
 						<div class="form-group">
@@ -323,7 +352,10 @@ $eqLogics = eqLogic::byType($plugin->getId());
 					<legend><i class="fas fa-history"></i> {{Mes prix}}
 						<sup><i class="fas fa-question-circle tooltips" title="{{Quand les prix changent, ajoutez-les avec leur date plutôt que de modifier les anciens : chaque kWh reste compté au prix de son époque.}}"></i></sup>
 					</legend>
-					<div id="div_electrackTariffs"></div>
+					<div style="margin-bottom:8px;">
+						<a class="btn btn-default btn-sm" id="bt_electrackAddTariff"><i class="fas fa-plus-circle"></i> {{Mes prix ont changé}}</a>
+						<span class="help-block" style="display:inline;margin-left:10px;">{{Les plus récents en premier. Pensez à sauvegarder (bouton vert en haut).}}</span>
+					</div>
 					<div id="div_electrackNewVersion" style="display:none;margin:8px 0;" class="form-inline">
 						<label>{{À partir de quelle date ?}}</label>
 						<input type="date" class="form-control input-sm" id="in_electrackNewVersionDate">
@@ -331,16 +363,15 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<a class="btn btn-default btn-sm" id="bt_electrackNewVersionCancel">{{Annuler}}</a>
 						<span class="help-block" style="display:inline;margin-left:8px;">{{La date d'effet figure sur la facture ou le courrier du fournisseur.}}</span>
 					</div>
-					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff"><i class="fas fa-plus-circle"></i> {{Mes prix ont changé}}</a>
-					<span class="help-block" style="display:inline;margin-left:10px;">{{Pensez à sauvegarder (bouton vert en haut).}}</span>
+					<div id="div_electrackTariffs"></div>
 				</div>
 				<div class="electrackContractTempo" style="margin-top:15px;">
 					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo}}</legend>
 					<div id="div_electrackTempoDays"></div>
 				</div>
-				<div class="electrackContractField" style="margin-top:15px;">
-					<legend class="cursor" id="bt_electrackToggleCompare"><i class="fas fa-balance-scale"></i> {{Comparer avec d'autres offres}} <i class="fas fa-chevron-down" style="font-size:0.8em;"></i></legend>
-					<div id="div_electrackComparator" style="display:none;">
+				</div><!-- /#electrackPricesPane -->
+				<div class="tab-pane" id="electrackComparePane">
+					<div id="div_electrackComparator" style="margin-top:10px;">
 						<p class="text-muted">{{Le plugin rejoue votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre, et indique la moins chère pour vous. Saisissez les offres à partir de leur grille tarifaire.}}</p>
 						<div id="div_electrackOffers"></div>
 						<div style="margin:8px 0;">
@@ -356,7 +387,8 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<div id="div_electrackOfferForm"></div>
 						<div id="div_electrackCompare"></div>
 					</div>
-				</div>
+				</div><!-- /#electrackComparePane -->
+				</div><!-- /.tab-content -->
 			</div><!-- /.tabpanel #contracttab-->
 
 			<!-- Onglet énergie -->
@@ -441,5 +473,6 @@ $eqLogics = eqLogic::byType($plugin->getId());
 <!-- Inclusion du fichier javascript du plugin (dossier, nom_du_fichier, extension_du_fichier, id_du_plugin) -->
 <?php include_file('desktop', 'electrack', 'js', 'electrack'); ?>
 <?php include_file('desktop', 'wizard', 'js', 'electrack'); ?>
+<?php include_file('desktop', 'group', 'js', 'electrack'); ?>
 <!-- Inclusion du fichier javascript du core - NE PAS MODIFIER NI SUPPRIMER -->
 <?php include_file('core', 'plugin.template', 'js'); ?>

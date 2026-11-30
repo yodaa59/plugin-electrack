@@ -144,6 +144,8 @@ function printEqLogic(_eqLogic) {
   document.getElementById('div_electrackDiscover').style.display = 'none'
   const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
   const isLevel = (_eqLogic.configuration && _eqLogic.configuration.level && _eqLogic.configuration.level != '')
+  // Le niveau n'est pas un champ du formulaire : retenu pour la sauvegarde.
+  electrack.level = isLevel ? _eqLogic.configuration.level : ''
   document.querySelector('.electrackNeedSave').style.display = (isNew && !isLevel) ? '' : 'none'
   document.querySelector('.electrackIsLevel').style.display = 'none'
   document.querySelector('.electrackSources').style.display = (isNew || isLevel) ? 'none' : ''
@@ -163,6 +165,7 @@ function printEqLogic(_eqLogic) {
       document.getElementById('bt_electrackEqLogicTab').click()
     }
   }, 0)
+  electrackGroupLoadMembers(_eqLogic)
   if (isNew || isLevel) {
     return
   }
@@ -184,6 +187,10 @@ function electrackLoadActiveTab() {
 /* Appelé par le core à la sauvegarde : enregistre aussi les appareils */
 function saveEqLogic(_eqLogic) {
   if (_eqLogic.id == undefined || _eqLogic.id == '') {
+    return _eqLogic
+  }
+  if (electrack.level) {
+    if (electrack.level == 'group') electrackGroupSaveMembers(_eqLogic)
     return _eqLogic
   }
   let sources = []
@@ -756,6 +763,10 @@ function electrackContractVisibility() {
   let kind = document.getElementById('sel_electrackContractKind').value
   let features = (electrack.contractInfo || {}).features || {}
   document.querySelectorAll('.electrackContractField').forEach(el => el.style.display = (kind == '') ? 'none' : '')
+  // Sans contrat, pas de comparatif : retour sur « Mes prix ».
+  if (kind == '' && document.getElementById('electrackComparePane').classList.contains('active')) {
+    document.getElementById('bt_electrackPricesPane').click()
+  }
   document.querySelectorAll('.electrackContractTempo').forEach(el => el.style.display = (kind == 'tempo') ? '' : 'none')
   let ht = document.getElementById('sel_electrackTaxMode').value == 'ht'
   document.querySelector('.electrackTaxHelp').style.display = ht ? '' : 'none'
@@ -791,9 +802,6 @@ document.getElementById('contracttab').addEventListener('click', function(event)
   } else if (target = event.target.closest('.bt_electrackEditTariff')) {
     let body = target.closest('.electrackTariff').querySelector('.electrackTariffBody')
     body.style.display = (body.style.display == 'none') ? '' : 'none'
-  } else if (event.target.closest('#bt_electrackToggleCompare')) {
-    let div = document.getElementById('div_electrackComparator')
-    div.style.display = (div.style.display == 'none') ? '' : 'none'
   }
 })
 
@@ -839,7 +847,8 @@ document.getElementById('bt_electrackNewVersionOk').addEventListener('click', fu
     return
   }
   // Base : les prix en vigueur juste avant cette date.
-  let before = cards.filter(card => card.querySelector('.electrackTariffDate').value < date).pop() || cards[cards.length - 1]
+  // (cartes de la plus récente à la plus ancienne ; à défaut, la plus ancienne)
+  let before = cards.find(card => card.querySelector('.electrackTariffDate').value != '' && card.querySelector('.electrackTariffDate').value < date) || cards[cards.length - 1]
   let base = before ? electrackReadTariff(before) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
   base.start_date = date
   electrackAddTariffCard(base)
@@ -858,11 +867,12 @@ function electrackToday() {
   return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
 }
 
-/* Versions dans l'ordre chronologique, résumées sur une ligne ; repère celle en vigueur. */
+/* Versions de la plus récente à la plus ancienne (sans date : en tête), résumées sur une ligne ; repère celle en vigueur. */
 function electrackSortTariffs() {
   let container = document.getElementById('div_electrackTariffs')
   let cards = Array.from(container.querySelectorAll('.electrackTariff'))
-  cards.sort((a, b) => a.querySelector('.electrackTariffDate').value.localeCompare(b.querySelector('.electrackTariffDate').value))
+  let key = card => card.querySelector('.electrackTariffDate').value || '9999'
+  cards.sort((a, b) => key(b).localeCompare(key(a)))
   cards.forEach(card => container.appendChild(card))
   let today = electrackToday()
   let current = null

@@ -772,8 +772,12 @@ class electrack extends eqLogic {
 	/*     * *********************Méthodes d'instance************************* */
 
 	public function preRemove() {
+		if ($this->getConfiguration('level') == 'group') {
+			electrackLevel::removeGroup($this->getConfiguration('level_key'));
+		}
 		$sources = electrackSource::byEqLogicId($this->getId());
 		foreach ($sources as $source) {
+			DB::Prepare('DELETE FROM electrack_source_group WHERE source_id=:id', array('id' => $source->getId()), DB::FETCH_TYPE_ROW);
 			DB::Prepare('DELETE FROM electrack_raw WHERE source_id=:id', array('id' => $source->getId()), DB::FETCH_TYPE_ROW);
 			electrackEnergy::removeSource($source->getId());
 		}
@@ -791,6 +795,7 @@ class electrack extends eqLogic {
 		// L'activation ou la désactivation du compteur change les sources écoutées.
 		self::updateListener();
 		electrackLevel::ensureCommands($this);
+		electrackLevel::syncGroupName($this);
 	}
 
 	/* Widget : puissance, énergie et coût du jour, mini graphique de la journée. */

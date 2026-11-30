@@ -495,6 +495,102 @@ class electrackLevel {
 		return $eqLogic;
 	}
 
+	/*     * ***********************Groupes créés depuis l'accueil*************************** */
+
+	/* Appareils des compteurs à cocher pour un groupe, avec leur puissance actuelle. */
+	public static function groupChoices($_group_id = null) {
+		$members = array();
+		if ($_group_id !== null && $_group_id !== '') {
+			$members = array_column(DB::Prepare('SELECT source_id FROM electrack_source_group WHERE group_id=:id',
+				array('id' => $_group_id), DB::FETCH_TYPE_ALL), 'source_id');
+		}
+		$flows = self::currentFlows();
+		$result = array();
+		foreach (eqLogic::byType('electrack') as $meter) {
+			if ($meter->isLevel()) {
+				continue;
+			}
+			$sources = array();
+			foreach (electrackSource::byEqLogicId($meter->getId()) as $source) {
+				if ($source->getRole() != 'consumption') {
+					continue;
+				}
+				$sources[] = array(
+					'id' => $source->getId(),
+					'name' => $source->getDisplayName(),
+					'parent_id' => $source->getParent_id(),
+					'power' => ($source->getIsEnable() == 1 && $source->getPower_cmd_id() !== null) ? ($flows[$source->getId()]['consumption'] ?? null) : null,
+					'checked' => in_array($source->getId(), $members),
+				);
+			}
+			if (count($sources) > 0) {
+				$result[] = array('id' => $meter->getId(), 'name' => $meter->getName(), 'sources' => $sources);
+			}
+		}
+		return $result;
+	}
+
+	/* Crée un groupe et son équipement pour le dashboard. */
+	public static function createGroup($_name, $_source_ids) {
+		$name = mb_substr(trim((string) $_name), 0, 127);
+		if ($name === '') {
+			throw new Exception(__('Donnez un nom au groupe', __FILE__));
+		}
+		if (is_array(DB::Prepare('SELECT id FROM electrack_group WHERE name=:name', array('name' => $name), DB::FETCH_TYPE_ROW))) {
+			throw new Exception(__('Un groupe porte déjà ce nom', __FILE__));
+		}
+		if (!is_array($_source_ids) || count($_source_ids) == 0) {
+			throw new Exception(__('Cochez au moins un appareil', __FILE__));
+		}
+		DB::Prepare('INSERT INTO electrack_group (name) VALUES (:name)', array('name' => $name), DB::FETCH_TYPE_ROW);
+		$group_id = DB::Prepare('SELECT id FROM electrack_group WHERE name=:name', array('name' => $name), DB::FETCH_TYPE_ROW)['id'];
+		try {
+			self::setGroupMembers($group_id, $_source_ids, false);
+			return self::createLevelEqLogic('group', $group_id);
+		} catch (Throwable $e) {
+			self::removeGroup($group_id);
+			throw new Exception($e->getMessage());
+		}
+	}
+
+	/* Remplace les appareils d'un groupe (seulement des consommations). */
+	public static function setGroupMembers($_group_id, $_source_ids, $_update = true) {
+		if (!is_array(DB::Prepare('SELECT id FROM electrack_group WHERE id=:id', array('id' => $_group_id), DB::FETCH_TYPE_ROW))) {
+			throw new Exception(__('Groupe introuvable', __FILE__));
+		}
+		DB::Prepare('DELETE FROM electrack_source_group WHERE group_id=:id', array('id' => $_group_id), DB::FETCH_TYPE_ROW);
+		foreach (array_unique(array_map('intval', is_array($_source_ids) ? $_source_ids : array())) as $source_id) {
+			$source = electrackSource::byId($source_id);
+			if (!is_object($source) || $source->getRole() != 'consumption') {
+				continue;
+			}
+			DB::Prepare('INSERT IGNORE INTO electrack_source_group (source_id, group_id) VALUES (:source, :group)',
+				array('source' => $source_id, 'group' => $_group_id), DB::FETCH_TYPE_ROW);
+		}
+		if ($_update) {
+			self::updateEnergyCommands();
+			self::updatePowerCommands();
+		}
+	}
+
+	/* Le nom du groupe suit celui de son équipement (s'il n'est pas déjà pris). */
+	public static function syncGroupName($_eqLogic) {
+		if ($_eqLogic->getConfiguration('level') != 'group') {
+			return;
+		}
+		$name = mb_substr(trim($_eqLogic->getName()), 0, 127);
+		$other = DB::Prepare('SELECT id FROM electrack_group WHERE name=:name', array('name' => $name), DB::FETCH_TYPE_ROW);
+		if ($name !== '' && !is_array($other)) {
+			DB::Prepare('UPDATE electrack_group SET name=:name WHERE id=:id', array('name' => $name, 'id' => $_eqLogic->getConfiguration('level_key')), DB::FETCH_TYPE_ROW);
+		}
+	}
+
+	/* Supprimer l'équipement d'un groupe supprime le groupe. */
+	public static function removeGroup($_group_id) {
+		DB::Prepare('DELETE FROM electrack_source_group WHERE group_id=:id', array('id' => $_group_id), DB::FETCH_TYPE_ROW);
+		DB::Prepare('DELETE FROM electrack_group WHERE id=:id', array('id' => $_group_id), DB::FETCH_TYPE_ROW);
+	}
+
 	/* Met à jour les puissances (chaque minute, sans écriture en base hors commandes). */
 	public static function updatePowerCommands() {
 		$eqLogics = eqLogic::byType('electrack', true);
