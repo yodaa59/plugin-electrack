@@ -33,7 +33,7 @@ try {
     $eqLogic_id = init('eqLogic_id');
     $meter = ($eqLogic_id === '') ? null : eqLogic::byId($eqLogic_id);
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
-        throw new Exception(__('Compteur général introuvable', __FILE__));
+        throw new Exception(__('Compteur introuvable', __FILE__));
     }
     if (in_array(init('action'), array('saveSources', 'getSources', 'applyHint', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare')) && is_object($meter) && $meter->isLevel()) {
         throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
@@ -65,7 +65,7 @@ try {
 
     if (init('action') == 'applyHint') {
         if (!is_object($meter)) {
-            throw new Exception(__('Compteur général introuvable', __FILE__));
+            throw new Exception(__('Compteur introuvable', __FILE__));
         }
         ajax::success(electrackHints::apply($eqLogic_id, init('key')));
     }
@@ -96,7 +96,7 @@ try {
     if (init('action') == 'removeSource') {
         $source = electrackSource::byId(init('id'));
         if (!is_object($source)) {
-            throw new Exception(__('Source introuvable', __FILE__));
+            throw new Exception(__('Appareil introuvable', __FILE__));
         }
         $source->remove();
         ajax::success();
@@ -222,7 +222,7 @@ try {
 
     if (init('action') == 'panel') {
         if (!is_object($meter) || $meter->isLevel()) {
-            throw new Exception(__('Compteur général introuvable', __FILE__));
+            throw new Exception(__('Compteur introuvable', __FILE__));
         }
         ajax::success(electrackPanel::data($meter, init('type', 'day'), init('date', date('Y-m-d'))));
     }
@@ -230,7 +230,7 @@ try {
     if (init('action') == 'importHistory') {
         $source = electrackSource::byId(init('id'));
         if (!is_object($source)) {
-            throw new Exception(__('Source introuvable', __FILE__));
+            throw new Exception(__('Appareil introuvable', __FILE__));
         }
         electrackHistory::start($source);
         ajax::success();

@@ -83,7 +83,7 @@ class electrackSource {
 		foreach ($_sources as $data) {
 			$source = (isset($data['id']) && $data['id'] != '') ? self::byId($data['id']) : new self();
 			if (!is_object($source) || ($source->getId() != '' && $source->getEqLogic_id() != $_eqLogic_id)) {
-				throw new Exception(__('Source introuvable', __FILE__));
+				throw new Exception(__('Appareil introuvable', __FILE__));
 			}
 			$source->setEqLogic_id($_eqLogic_id);
 			foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
@@ -188,10 +188,10 @@ class electrackSource {
 			throw new Exception(__('Rôle de source inconnu :', __FILE__) . ' ' . $this->getRole());
 		}
 		if (!is_object(eqLogic::byId($this->getEqLogic_id()))) {
-			throw new Exception(__('Compteur général introuvable', __FILE__));
+			throw new Exception(__('Compteur introuvable', __FILE__));
 		}
 		if ($this->getEnergy_cmd_id() == '' && $this->getPower_cmd_id() == '') {
-			throw new Exception(__('Une source doit avoir une commande d\'index ou de puissance', __FILE__));
+			throw new Exception(__('Choisissez pour chaque appareil une mesure de puissance ou un compteur de kWh', __FILE__));
 		}
 		foreach (array('energy_cmd_id', 'power_cmd_id', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
 			if ($this->$field === '') {
@@ -204,30 +204,30 @@ class electrackSource {
 			}
 			$cmd = cmd::byId($cmd_id);
 			if (!is_object($cmd) || $cmd->getType() != 'info' || $cmd->getSubType() != 'numeric') {
-				throw new Exception(__('Commande invalide (info numérique attendue) :', __FILE__) . ' ' . $cmd_id);
+				throw new Exception(__('Mesure invalide : choisissez une commande info numérique (W, kW, Wh ou kWh) :', __FILE__) . ' ' . (is_object($cmd) ? $cmd->getHumanName() : $cmd_id));
 			}
 		}
 		if ($this->getCategory() !== null && !isset(jeedom::getConfiguration('eqLogic:category')[$this->getCategory()])) {
 			throw new Exception(__('Catégorie inconnue :', __FILE__) . ' ' . $this->getCategory());
 		}
 		if ($this->getObject_id() !== null && !is_object(jeeObject::byId($this->getObject_id()))) {
-			throw new Exception(__('Emplacement introuvable', __FILE__));
+			throw new Exception(__('Pièce introuvable', __FILE__));
 		}
 		if ($this->getType_id() !== null && !is_array(DB::Prepare('SELECT id FROM electrack_type WHERE id=:id', array('id' => $this->getType_id()), DB::FETCH_TYPE_ROW))) {
 			throw new Exception(__('Type d\'appareil introuvable', __FILE__));
 		}
 		if ($this->getParent_id() !== null) {
 			if ($this->getParent_id() == $this->getId()) {
-				throw new Exception(__('Une source ne peut pas être son propre parent', __FILE__));
+				throw new Exception(__('Un appareil ne peut pas être branché sur lui-même', __FILE__));
 			}
 			$parent = self::byId($this->getParent_id());
 			if (!is_object($parent) || $parent->getEqLogic_id() != $this->getEqLogic_id()) {
-				throw new Exception(__('La source parente doit appartenir au même compteur général', __FILE__));
+				throw new Exception(__('Un appareil ne peut être branché que sur un appareil du même compteur', __FILE__));
 			}
 			// Pas de boucle : en remontant les parents, on ne doit jamais retomber sur cette source.
 			for ($i = 0; is_object($parent) && $i < 100; $i++) {
 				if ($this->getId() !== null && $parent->getId() == $this->getId()) {
-					throw new Exception(__('Imbrication impossible : une source ne peut pas être branchée sur un appareil qui dépend d\'elle', __FILE__));
+					throw new Exception(__('Branchement impossible : un appareil ne peut pas être branché sur un appareil qui dépend de lui', __FILE__));
 				}
 				$parent = ($parent->getParent_id() === null) ? null : self::byId($parent->getParent_id());
 			}

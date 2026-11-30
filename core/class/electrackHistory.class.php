@@ -74,7 +74,7 @@ class electrackHistory {
 	public static function start($_source) {
 		$info = self::available($_source);
 		if ($info === null || $info['count'] == 0) {
-			throw new Exception(__('Aucun historique Jeedom à importer pour cette source', __FILE__));
+			throw new Exception(__('Aucun historique Jeedom à importer pour cet appareil', __FILE__));
 		}
 		$jobs = config::byKey('imports', 'electrack', array());
 		if (!is_array($jobs)) {
