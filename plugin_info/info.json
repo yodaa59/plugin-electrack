@@ -3,7 +3,8 @@
 	"name": "Suivi électrique",
 	"pluginVersion": "0.1",
 	"description": {
-		"fr_FR": "Suivi de la consommation et de la production d'électricité : décomposition par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrage en euros."
+		"fr_FR": "Suivi de la consommation et de la production d'électricité : décomposition par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrage en euros.",
+		"en_US": "Electricity consumption and production tracking: breakdown by meter, room, group, device type and category, with costs in euros."
 	},
 	"licence": "AGPL v3",
 	"author": "Yodaa74",
@@ -22,7 +23,8 @@
 	"changelog_beta": "",
 	"documentation_beta": "",
 	"language": [
-		"fr_FR"
+		"fr_FR",
+		"en_US"
 	],
 	"compatibility": [
 		"smart",

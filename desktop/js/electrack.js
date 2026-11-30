@@ -369,9 +369,9 @@ function electrackAgo(_date) {
   if (!_date) return ''
   let seconds = (Date.now() - new Date(_date.replace(' ', 'T')).getTime()) / 1000
   if (seconds < 90) return '{{à l\'instant}}'
-  if (seconds < 5400) return '{{il y a}} ' + Math.round(seconds / 60) + ' min'
-  if (seconds < 172800) return '{{il y a}} ' + Math.round(seconds / 3600) + ' h'
-  return '{{il y a}} ' + Math.round(seconds / 86400) + ' {{jours}}'
+  if (seconds < 5400) return '{{il y a %s}}'.replace('%s', Math.round(seconds / 60) + ' min')
+  if (seconds < 172800) return '{{il y a %s}}'.replace('%s', Math.round(seconds / 3600) + ' h')
+  return '{{il y a %s}}'.replace('%s', Math.round(seconds / 86400) + ' {{jours}}')
 }
 
 function electrackRenderSummary(_key) {
