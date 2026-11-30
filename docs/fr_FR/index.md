@@ -46,7 +46,8 @@ Les appareils branchés derrière un autre sont décalés en dessous de lui.
 - **Retirer cet appareil** supprime aussi ses mesures enregistrées.
 - Pensez à **Sauvegarder** (bouton vert en haut).
 
-Le nom du compteur, sa pièce et son activation sont en haut de la page, quel que soit l'onglet.
+Le nom du compteur, son objet parent et son activation sont dans l'onglet **Équipement**, comme pour
+tout équipement Jeedom.
 
 ### Options avancées
 
@@ -63,7 +64,7 @@ avancées** est coché dans la configuration du plugin :
   est jugée impossible) et **éteint après** (délai sans valeur au-delà duquel l'appareil n'est plus
   compté) ;
 - catégorie, contrat personnalisé (plusieurs plages, week-end), accise et TVA saisies à la main ;
-- onglets **Équipement** et **Commandes** du compteur, et création d'un compteur vide.
+- onglet **Commandes** du compteur, et création d'un compteur vide.
 
 **Valeurs signées** : une pince réseau ou une batterie qui envoie une seule valeur, positive ou
 négative, se déclare avec « Réseau, valeur signée » ou « Batterie, valeur signée ». Le plugin sépare

@@ -135,41 +135,44 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				</a>
 			</span>
 		</div>
-		<!-- Nom, pièce et activation : visibles quel que soit l'onglet -->
-		<form class="form-inline" style="margin:5px 0 10px 0;" onsubmit="return false;">
-			<input type="text" class="eqLogicAttr" data-l1key="id" style="display:none;">
-			<label>{{Nom}}</label>
-			<input type="text" class="eqLogicAttr form-control input-sm" data-l1key="name" placeholder="{{ex. Maison}}" style="width:200px;margin-right:15px;">
-			<label>{{Pièce}} <sup><i class="fas fa-question-circle tooltips" title="{{Où afficher le compteur sur le dashboard.}}"></i></sup></label>
-			<select id="sel_object" class="eqLogicAttr form-control input-sm" data-l1key="object_id" style="width:200px;margin-right:15px;">
-				<option value="">{{Aucune}}</option>
-				<?php
-				foreach ((jeeObject::buildTree(null, false)) as $object) {
-					echo '<option value="' . $object->getId() . '">' . str_repeat('&nbsp;&nbsp;', $object->getConfiguration('parentNumber')) . $object->getName() . '</option>';
-				}
-				?>
-			</select>
-			<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isEnable" checked>{{Activé}}</label>
-			<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isVisible" checked>{{Visible sur le dashboard}}</label>
-		</form>
 		<!-- Onglets -->
 		<ul class="nav nav-tabs" role="tablist">
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
-			<li role="presentation" class="active"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackSourcesTab"><i class="fas fa-plug"></i> {{Mes appareils}}</a></li>
+			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEqLogicTab"><i class="fas fa-tachometer-alt"></i> {{Équipement}}</a></li>
+			<li role="presentation"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackSourcesTab"><i class="fas fa-plug"></i> {{Mes appareils}}</a></li>
 			<li role="presentation"><a href="#contracttab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackContractTab"><i class="fas fa-euro-sign"></i> {{Mon contrat}}</a></li>
 			<li role="presentation"><a href="#energytab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEnergyTab"><i class="fas fa-chart-bar"></i> {{Suivi}}</a></li>
-			<li role="presentation" class="electrackTechTab"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEqLogicTab"><i class="fas fa-tachometer-alt"></i> {{Équipement}}</a></li>
 			<li role="presentation" class="electrackTechTab"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 		</ul>
 		<div class="tab-content">
 			<!-- Onglet de configuration de l'équipement -->
-			<div role="tabpanel" class="tab-pane" id="eqlogictab">
+			<div role="tabpanel" class="tab-pane active" id="eqlogictab">
 				<!-- Partie gauche de l'onglet "Equipements" -->
 				<!-- Paramètres généraux et spécifiques de l'équipement -->
 				<form class="form-horizontal">
 					<fieldset>
 						<div class="col-lg-6">
 							<legend><i class="fas fa-wrench"></i> {{Paramètres généraux}}</legend>
+							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Nom de l'équipement}}</label>
+								<div class="col-sm-6">
+									<input type="text" class="eqLogicAttr form-control" data-l1key="id" style="display:none;">
+									<input type="text" class="eqLogicAttr form-control" data-l1key="name" placeholder="{{ex. Maison}}">
+								</div>
+							</div>
+							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Objet parent}}</label>
+								<div class="col-sm-6">
+									<select id="sel_object" class="eqLogicAttr form-control" data-l1key="object_id">
+										<option value="">{{Aucun}}</option>
+										<?php
+										foreach ((jeeObject::buildTree(null, false)) as $object) {
+											echo '<option value="' . $object->getId() . '">' . str_repeat('&nbsp;&nbsp;', $object->getConfiguration('parentNumber')) . $object->getName() . '</option>';
+										}
+										?>
+									</select>
+								</div>
+							</div>
 							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Catégorie}}</label>
 								<div class="col-sm-6">
@@ -182,6 +185,14 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									?>
 								</div>
 							</div>
+							<div class="form-group">
+								<label class="col-sm-4 control-label">{{Options}}</label>
+								<div class="col-sm-6">
+									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isEnable" checked>{{Activer}}</label>
+									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isVisible" checked>{{Visible}}</label>
+								</div>
+							</div>
+
 							<div class="electrackMeterOnly">
 								<legend><i class="fas fa-thermometer-half"></i> {{Météo}}</legend>
 								<div class="form-group">
@@ -214,7 +225,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			</div><!-- /.tabpanel #eqlogictab-->
 
 			<!-- Onglet des sources de mesure -->
-			<div role="tabpanel" class="tab-pane active" id="sourcestab">
+			<div role="tabpanel" class="tab-pane" id="sourcestab">
 				<div class="alert alert-info electrackIsLevel" style="display:none;margin-top:10px;">{{Cet équipement suit une pièce, un groupe, un type ou une catégorie. Ses valeurs sont calculées à partir des sources des compteurs : il n'a pas de source propre. Voir la page d'accueil du plugin, partie Répartition.}}</div>
 				<div class="alert alert-info electrackNeedSave" style="display:none;margin-top:10px;">{{Sauvegardez d'abord le compteur pour pouvoir lui ajouter des sources.}}</div>
 				<div class="electrackSources">
