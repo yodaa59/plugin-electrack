@@ -66,35 +66,9 @@ try {
         }
         DB::beginTransaction();
         try {
-        foreach ($sources as $data) {
-            $source = (isset($data['id']) && $data['id'] != '') ? electrackSource::byId($data['id']) : new electrackSource();
-            if (!is_object($source) || ($source->getId() != '' && $source->getEqLogic_id() != $eqLogic_id)) {
-                throw new Exception(__('Source introuvable', __FILE__));
-            }
-            $source->setEqLogic_id($eqLogic_id);
-            foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
-                if (isset($data[$field])) {
-                    $source->{'set' . ucfirst($field)}(trim((string) $data[$field]));
-                }
-            }
-            foreach (array('energy_cmd_id', 'power_cmd_id') as $field) {
-                if (isset($data[$field])) {
-                    // Accepte « #123# » ou le nom lisible « #[Objet][Équipement][Commande]# »
-                    $source->{'set' . ucfirst($field)}(trim(str_replace('#', '', cmd::humanReadableToCmd(trim((string) $data[$field])))));
-                }
-            }
-            foreach (array('invert', 'isEnable') as $field) {
-                if (isset($data[$field])) {
-                    $source->{'set' . ucfirst($field)}(($data[$field] == 1) ? 1 : 0);
-                }
-            }
-            $source->save();
-            if (isset($data['groups'])) {
-                $source->setGroupNames(explode(',', (string) $data['groups']));
-            }
-        }
-        DB::commit();
-        electrackLevel::ensureCommands($meter);
+            electrackSource::saveList($eqLogic_id, $sources);
+            DB::commit();
+            electrackLevel::ensureCommands($meter);
         } catch (Throwable $e) {
             DB::rollBack();
             electrack::updateListener();
@@ -232,6 +206,19 @@ try {
 
     if (init('action') == 'compare') {
         ajax::success(electrackComparator::compare($eqLogic_id));
+    }
+
+    if (init('action') == 'wizardData') {
+        ajax::success(electrackWizard::data());
+    }
+
+    if (init('action') == 'wizardCreate') {
+        $data = json_decode(init('data'), true);
+        if (!is_array($data)) {
+            throw new Exception(__('Données invalides', __FILE__));
+        }
+        $meter = electrackWizard::create($data);
+        ajax::success(array('id' => $meter->getId()));
     }
 
     if (init('action') == 'health') {

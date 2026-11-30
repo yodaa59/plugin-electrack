@@ -16,10 +16,26 @@ matériel particulier, ni d'activer l'historique Jeedom sur vos commandes.
 
 ## Configuration
 
-### Créer un compteur
+### Première configuration : l'assistant
 
-Dans **Plugins → Énergie → Suivi électrique**, cliquez sur **Ajouter un compteur**, donnez-lui un nom
-(par exemple « Maison ») et sauvegardez.
+Dans **Plugins → Énergie → Suivi électrique**, cliquez sur **Assistant**. En trois étapes :
+
+1. **Votre compteur** : son nom et l'appareil qui mesure toute la maison (en général la téléinfo du
+   Linky ; le plugin le propose d'après son nom, vérifiez-le). Sans un tel appareil, choisissez
+   « Aucun » : le compteur additionnera vos appareils.
+2. **Vos appareils** : cochez les prises, pinces ou onduleurs à suivre. Ne cochez pas les totaux déjà
+   calculés (résumés, virtuels qui additionnent d'autres appareils).
+3. **Votre contrat** : Base, HP/HC ou Tempo, avec les prix de votre facture. Facultatif.
+
+Le récapitulatif indique, pour chaque appareil, depuis quand Jeedom a gardé son historique, et
+propose de l'importer : les statistiques et le comparateur sont alors exploitables tout de suite.
+Le compteur est utilisable dès la fin de l'assistant ; les premiers chiffres apparaissent dans les
+10 minutes.
+
+### Créer un compteur à la main
+
+Cliquez sur **Ajouter un compteur**, donnez-lui un nom (par exemple « Maison ») et sauvegardez, puis
+ajoutez ses sources.
 
 ### Ajouter les sources
 

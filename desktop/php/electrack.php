@@ -19,16 +19,25 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<br>
 				<span>{{Ajouter un compteur}}</span>
 			</div>
+			<div class="cursor logoSecondary" id="bt_electrackWizard">
+				<i class="fas fa-magic"></i>
+				<br>
+				<span>{{Assistant}}</span>
+			</div>
 			<div class="cursor eqLogicAction logoSecondary" data-action="gotoPluginConf">
 				<i class="fas fa-wrench"></i>
 				<br>
 				<span>{{Configuration}}</span>
 			</div>
 		</div>
+		<div id="div_electrackWizard" style="display:none;"></div>
+		<div id="div_electrackHome">
 		<legend><i class="fas fa-table"></i> {{Mes compteurs}}</legend>
 		<?php
 		if (count($eqLogics) == 0) {
-			echo '<br><div class="text-center" style="font-size:1.2em;font-weight:bold;">{{Aucun compteur pour l\'instant, cliquez sur « Ajouter un compteur » pour commencer}}</div>';
+			echo '<br><div class="text-center" style="font-size:1.2em;font-weight:bold;">{{Aucun compteur pour l\'instant.}}</div>';
+			echo '<div class="text-center" style="margin:10px 0 20px 0;"><a class="btn btn-primary" id="bt_electrackWizardStart"><i class="fas fa-magic"></i> {{Lancer l\'assistant de configuration}}</a>';
+			echo '<br><small class="text-muted">{{Trois étapes : l\'appareil qui mesure toute la maison, vos appareils mesurés, votre contrat.}}</small></div>';
 		} else {
 			// Champ de recherche
 			echo '<div class="input-group" style="margin:5px;">';
@@ -103,6 +112,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<tbody></tbody>
 			</table>
 		</div>
+		</div> <!-- /#div_electrackHome -->
 	</div> <!-- /.eqLogicThumbnailDisplay -->
 
 	<!-- Page de présentation de l'équipement -->
@@ -421,5 +431,6 @@ $eqLogics = eqLogic::byType($plugin->getId());
 
 <!-- Inclusion du fichier javascript du plugin (dossier, nom_du_fichier, extension_du_fichier, id_du_plugin) -->
 <?php include_file('desktop', 'electrack', 'js', 'electrack'); ?>
+<?php include_file('desktop', 'wizard', 'js', 'electrack'); ?>
 <!-- Inclusion du fichier javascript du core - NE PAS MODIFIER NI SUPPRIMER -->
 <?php include_file('core', 'plugin.template', 'js'); ?>

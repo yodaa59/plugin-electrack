@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Assistant de première configuration : compteur, appareils, contrat, import de l'historique
 - Compteurs généraux et sources de mesure (puissance, index, valeurs signées)
 - Recherche automatique des appareils qui mesurent l'électricité
 - Collecte des valeurs sans démon, enregistrement groupé toutes les 5 minutes

@@ -78,6 +78,37 @@ class electrackSource {
 		return DB::Prepare($sql . ' ORDER BY id', array(), DB::FETCH_TYPE_ALL, PDO::FETCH_CLASS, __CLASS__);
 	}
 
+	/* Enregistre une liste de sources d'un compteur (formulaire Sources ou assistant). Sans transaction. */
+	public static function saveList($_eqLogic_id, $_sources) {
+		foreach ($_sources as $data) {
+			$source = (isset($data['id']) && $data['id'] != '') ? self::byId($data['id']) : new self();
+			if (!is_object($source) || ($source->getId() != '' && $source->getEqLogic_id() != $_eqLogic_id)) {
+				throw new Exception(__('Source introuvable', __FILE__));
+			}
+			$source->setEqLogic_id($_eqLogic_id);
+			foreach (array('name', 'role', 'parent_id', 'max_gap', 'max_power', 'type_id', 'category', 'object_id') as $field) {
+				if (isset($data[$field])) {
+					$source->{'set' . ucfirst($field)}(trim((string) $data[$field]));
+				}
+			}
+			foreach (array('energy_cmd_id', 'power_cmd_id') as $field) {
+				if (isset($data[$field])) {
+					// Accepte « #123# » ou le nom lisible « #[Objet][Équipement][Commande]# »
+					$source->{'set' . ucfirst($field)}(trim(str_replace('#', '', cmd::humanReadableToCmd(trim((string) $data[$field])))));
+				}
+			}
+			foreach (array('invert', 'isEnable') as $field) {
+				if (isset($data[$field])) {
+					$source->{'set' . ucfirst($field)}(($data[$field] == 1) ? 1 : 0);
+				}
+			}
+			$source->save();
+			if (isset($data['groups'])) {
+				$source->setGroupNames(explode(',', (string) $data['groups']));
+			}
+		}
+	}
+
 	public static function isSignedRole($_role) {
 		return isset(self::ROLES[$_role]) && self::ROLES[$_role]['signed'];
 	}

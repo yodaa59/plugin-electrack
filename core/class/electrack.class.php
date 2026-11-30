@@ -23,6 +23,7 @@ require_once __DIR__ . '/electrackContract.class.php';
 require_once __DIR__ . '/electrackPanel.class.php';
 require_once __DIR__ . '/electrackHistory.class.php';
 require_once __DIR__ . '/electrackComparator.class.php';
+require_once __DIR__ . '/electrackWizard.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -270,6 +271,7 @@ class electrack extends eqLogic {
 		config::remove('lastProcess', __CLASS__);
 		config::remove('recalc', __CLASS__);
 		config::remove('imports', __CLASS__);
+		config::remove('autoImport', __CLASS__);
 	}
 
 	/*     * ***********************Collecte*************************** */

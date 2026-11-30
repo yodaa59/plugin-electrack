@@ -97,8 +97,44 @@ class electrackHistory {
 		config::save('imports', $jobs, 'electrack');
 	}
 
+	/*
+	 * Import demandé à la création (assistant) : il démarre dès que la collecte a traité un
+	 * premier point, qui sert de limite haute.
+	 */
+	public static function requestAuto($_source_ids) {
+		$auto = config::byKey('autoImport', 'electrack', array());
+		if (!is_array($auto)) {
+			$auto = array();
+		}
+		foreach ($_source_ids as $id) {
+			$auto[$id] = time();
+		}
+		config::save('autoImport', $auto, 'electrack');
+	}
+
+	private static function autoStart() {
+		$auto = config::byKey('autoImport', 'electrack', array());
+		if (!is_array($auto) || count($auto) == 0) {
+			return;
+		}
+		foreach ($auto as $id => $since) {
+			$source = electrackSource::byId($id);
+			$info = is_object($source) ? self::available($source) : null;
+			if ($info !== null && !empty($info['waiting']) && time() - $since < 86400) {
+				continue; // pas encore de premier point : on attend (24 h au plus)
+			}
+			unset($auto[$id]);
+			if ($info !== null && empty($info['waiting']) && $info['count'] > 0 && empty($info['running'])) {
+				self::start($source);
+				log::add('electrack', 'info', $source->getDisplayName() . ' : ' . __('import de l\'historique Jeedom lancé', __FILE__) . ' (' . $info['count'] . ' ' . __('valeurs', __FILE__) . ')');
+			}
+		}
+		config::save('autoImport', $auto, 'electrack');
+	}
+
 	/* Un lot d'import (cron5) : BATCH_DAYS jours d'historique par source en cours d'import. */
 	public static function step() {
+		self::autoStart();
 		$jobs = config::byKey('imports', 'electrack', array());
 		if (!is_array($jobs) || count($jobs) == 0) {
 			return 0;
