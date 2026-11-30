@@ -135,47 +135,41 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				</a>
 			</span>
 		</div>
+		<!-- Nom, pièce et activation : visibles quel que soit l'onglet -->
+		<form class="form-inline" style="margin:5px 0 10px 0;" onsubmit="return false;">
+			<input type="text" class="eqLogicAttr" data-l1key="id" style="display:none;">
+			<label>{{Nom}}</label>
+			<input type="text" class="eqLogicAttr form-control input-sm" data-l1key="name" placeholder="{{ex. Maison}}" style="width:200px;margin-right:15px;">
+			<label>{{Pièce}} <sup><i class="fas fa-question-circle tooltips" title="{{Où afficher le compteur sur le dashboard.}}"></i></sup></label>
+			<select id="sel_object" class="eqLogicAttr form-control input-sm" data-l1key="object_id" style="width:200px;margin-right:15px;">
+				<option value="">{{Aucune}}</option>
+				<?php
+				foreach ((jeeObject::buildTree(null, false)) as $object) {
+					echo '<option value="' . $object->getId() . '">' . str_repeat('&nbsp;&nbsp;', $object->getConfiguration('parentNumber')) . $object->getName() . '</option>';
+				}
+				?>
+			</select>
+			<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isEnable" checked>{{Activé}}</label>
+			<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isVisible" checked>{{Visible sur le dashboard}}</label>
+		</form>
 		<!-- Onglets -->
 		<ul class="nav nav-tabs" role="tablist">
 			<li role="presentation"><a href="#" class="eqLogicAction" aria-controls="home" role="tab" data-toggle="tab" data-action="returnToThumbnailDisplay"><i class="fas fa-arrow-circle-left"></i></a></li>
-			<li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
-			<li role="presentation"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-plug"></i> {{Sources}}</a></li>
-			<li role="presentation"><a href="#contracttab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackContractTab"><i class="fas fa-euro-sign"></i> {{Contrat}}</a></li>
-			<li role="presentation"><a href="#energytab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEnergyTab"><i class="fas fa-bolt"></i> {{Énergie}}</a></li>
-			<li role="presentation"><a href="#healthtab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackHealthTab"><i class="fas fa-heartbeat"></i> {{Santé}}</a></li>
-			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
+			<li role="presentation" class="active"><a href="#sourcestab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackSourcesTab"><i class="fas fa-plug"></i> {{Mes appareils}}</a></li>
+			<li role="presentation"><a href="#contracttab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackContractTab"><i class="fas fa-euro-sign"></i> {{Mon contrat}}</a></li>
+			<li role="presentation"><a href="#energytab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEnergyTab"><i class="fas fa-chart-bar"></i> {{Suivi}}</a></li>
+			<li role="presentation" class="electrackTechTab"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab" id="bt_electrackEqLogicTab"><i class="fas fa-tachometer-alt"></i> {{Équipement}}</a></li>
+			<li role="presentation" class="electrackTechTab"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 		</ul>
 		<div class="tab-content">
 			<!-- Onglet de configuration de l'équipement -->
-			<div role="tabpanel" class="tab-pane active" id="eqlogictab">
+			<div role="tabpanel" class="tab-pane" id="eqlogictab">
 				<!-- Partie gauche de l'onglet "Equipements" -->
 				<!-- Paramètres généraux et spécifiques de l'équipement -->
 				<form class="form-horizontal">
 					<fieldset>
 						<div class="col-lg-6">
 							<legend><i class="fas fa-wrench"></i> {{Paramètres généraux}}</legend>
-							<div class="form-group">
-								<label class="col-sm-4 control-label">{{Nom de l'équipement}}</label>
-								<div class="col-sm-6">
-									<input type="text" class="eqLogicAttr form-control" data-l1key="id" style="display:none;">
-									<input type="text" class="eqLogicAttr form-control" data-l1key="name" placeholder="{{Nom de l'équipement}}">
-								</div>
-							</div>
-							<div class="form-group">
-								<label class="col-sm-4 control-label">{{Objet parent}}</label>
-								<div class="col-sm-6">
-									<select id="sel_object" class="eqLogicAttr form-control" data-l1key="object_id">
-										<option value="">{{Aucun}}</option>
-										<?php
-										$options = '';
-										foreach ((jeeObject::buildTree(null, false)) as $object) {
-											$options .= '<option value="' . $object->getId() . '">' . str_repeat('&nbsp;&nbsp;', $object->getConfiguration('parentNumber')) . $object->getName() . '</option>';
-										}
-										echo $options;
-										?>
-									</select>
-								</div>
-							</div>
 							<div class="form-group">
 								<label class="col-sm-4 control-label">{{Catégorie}}</label>
 								<div class="col-sm-6">
@@ -188,14 +182,6 @@ $eqLogics = eqLogic::byType($plugin->getId());
 									?>
 								</div>
 							</div>
-							<div class="form-group">
-								<label class="col-sm-4 control-label">{{Options}}</label>
-								<div class="col-sm-6">
-									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isEnable" checked>{{Activer}}</label>
-									<label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="isVisible" checked>{{Visible}}</label>
-								</div>
-							</div>
-
 							<div class="electrackMeterOnly">
 								<legend><i class="fas fa-thermometer-half"></i> {{Météo}}</legend>
 								<div class="form-group">
@@ -228,59 +214,37 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			</div><!-- /.tabpanel #eqlogictab-->
 
 			<!-- Onglet des sources de mesure -->
-			<div role="tabpanel" class="tab-pane" id="sourcestab">
+			<div role="tabpanel" class="tab-pane active" id="sourcestab">
 				<div class="alert alert-info electrackIsLevel" style="display:none;margin-top:10px;">{{Cet équipement suit une pièce, un groupe, un type ou une catégorie. Ses valeurs sont calculées à partir des sources des compteurs : il n'a pas de source propre. Voir la page d'accueil du plugin, partie Répartition.}}</div>
 				<div class="alert alert-info electrackNeedSave" style="display:none;margin-top:10px;">{{Sauvegardez d'abord le compteur pour pouvoir lui ajouter des sources.}}</div>
 				<div class="electrackSources">
 					<div style="margin:10px 0;">
-						<a class="btn btn-primary btn-sm" id="bt_electrackDiscover"><i class="fas fa-search"></i> {{Rechercher mes appareils}}</a>
-						<a class="btn btn-default btn-sm" id="bt_electrackAddSource"><i class="fas fa-plus-circle"></i> {{Ajouter une source à la main}}</a>
-						<span class="help-block" style="display:inline;margin-left:10px;">{{Une source est un appareil qui mesure l'électricité : compteur, prise connectée, pince, onduleur…}}</span>
+						<a class="btn btn-primary btn-sm" id="bt_electrackDiscover"><i class="fas fa-plus-circle"></i> {{Ajouter des appareils}}</a>
+						<a class="btn btn-default btn-sm electrackAdvanced" id="bt_electrackAddSource"><i class="fas fa-pen"></i> {{Ajouter une mesure à la main}}</a>
+						<span class="help-block" style="display:inline;margin-left:10px;">{{Cliquez sur un appareil pour le modifier. Pensez à sauvegarder.}}</span>
 					</div>
 
-					<!-- Découverte -->
+					<!-- Ajout d'appareils détectés -->
 					<div id="div_electrackDiscover" class="panel panel-primary" style="display:none;">
 						<div class="panel-heading">
 							<h3 class="panel-title"><i class="fas fa-search"></i> {{Appareils trouvés dans Jeedom}}</h3>
 						</div>
 						<div class="panel-body">
-							<div style="margin-bottom:8px;">
-								<input class="form-control input-sm" id="in_electrackDiscoverFilter" placeholder="{{Filtrer par nom}}" style="width:250px;display:inline-block;">
-								<label class="checkbox-inline" style="margin-left:15px;"><input type="checkbox" id="cb_electrackShowAll">{{Afficher aussi les appareils désactivés et les calculs d'autres plugins}}
-									<sup><i class="fas fa-question-circle tooltips" title="{{Les commandes déjà calculées par d'autres plugins (Suivi Conso, Énergie, virtuels calculés…) sont masquées : les ajouter compterait deux fois la même énergie.}}"></i></sup>
-								</label>
-							</div>
-							<div class="table-responsive" style="max-height:400px;overflow:auto;">
-								<table class="table table-condensed table-bordered" id="table_electrackDiscover">
-									<thead>
-										<tr>
-											<th style="width:30px;"></th>
-											<th>{{Appareil}}</th>
-											<th>{{Puissance (W)}}</th>
-											<th>{{Index (kWh)}}</th>
-											<th>{{Ce que c'est}}</th>
-										</tr>
-									</thead>
-									<tbody></tbody>
-								</table>
-							</div>
+							<div id="div_electrackPicker"></div>
 							<a class="btn btn-success btn-sm" id="bt_electrackDiscoverAdd"><i class="fas fa-check"></i> {{Ajouter la sélection}}</a>
 							<a class="btn btn-default btn-sm" id="bt_electrackDiscoverClose"><i class="fas fa-times"></i> {{Fermer}}</a>
 						</div>
 					</div>
 
-					<!-- Sources du compteur -->
+					<!-- Appareils du compteur : une ligne de résumé, un éditeur replié -->
 					<div class="table-responsive">
-						<table id="table_electrackSources" class="table table-bordered table-condensed">
+						<table id="table_electrackSources" class="table table-condensed">
 							<thead>
 								<tr>
-									<th style="min-width:160px;">{{Nom}}</th>
-									<th style="min-width:200px;">{{Ce que c'est}}</th>
-									<th style="min-width:220px;">{{Puissance}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande en W ou kW. Facultative si un index est renseigné.}}"></i></sup></th>
-									<th style="min-width:220px;">{{Index}} <sup><i class="fas fa-question-circle tooltips" title="{{Commande d'énergie cumulée en Wh ou kWh (ex. index du Linky). Plus fiable que la puissance : rien n'est perdu après une coupure.}}"></i></sup></th>
-									<th style="min-width:140px;">{{Branché sur}} <sup><i class="fas fa-question-circle tooltips" title="{{À renseigner seulement si cet appareil est déjà mesuré par une autre source (ex. une prise sur un circuit mesuré par une pince). Sinon, il est rangé sous le compteur général.}}"></i></sup></th>
-									<th style="min-width:260px;">{{Classement}} <sup><i class="fas fa-question-circle tooltips" title="{{Pièce et catégorie sont reprises de Jeedom : ne les changez que si elles sont fausses. Le type et les groupes servent aux totaux de la page d'accueil.}}"></i></sup></th>
-									<th style="min-width:150px;">{{Options}}</th>
+									<th>{{Appareil}}</th>
+									<th style="width:220px;">{{C'est…}}</th>
+									<th style="width:180px;">{{En ce moment}}</th>
+									<th style="width:200px;">{{Dernière valeur}}</th>
 									<th style="width:40px;"></th>
 								</tr>
 							</thead>
@@ -390,10 +354,8 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<tbody></tbody>
 					</table>
 				</div>
-			</div><!-- /.tabpanel #energytab-->
-
-			<!-- Onglet santé -->
-			<div role="tabpanel" class="tab-pane" id="healthtab">
+				<legend style="margin-top:20px;"><i class="fas fa-heartbeat"></i> {{État des mesures}}</legend>
+				<div id="healthtab">
 				<div style="margin:10px 0;">
 					<a class="btn btn-default btn-sm" id="bt_electrackHealthRefresh"><i class="fas fa-sync"></i> {{Actualiser}}</a>
 					<span id="span_electrackCron" style="margin-left:10px;"></span>
@@ -413,7 +375,10 @@ $eqLogics = eqLogic::byType($plugin->getId());
 						<tbody></tbody>
 					</table>
 				</div>
-			</div><!-- /.tabpanel #healthtab-->
+				</div>
+			</div><!-- /.tabpanel #energytab-->
+
+
 
 			<!-- Onglet des commandes de l'équipement -->
 			<div role="tabpanel" class="tab-pane" id="commandtab">

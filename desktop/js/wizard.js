@@ -203,55 +203,115 @@ function electrackRoleLabel(_role) {
   return labels[_role] || (electrack.roles[_role] || {}).name || _role
 }
 
-/* Ce que c'est : choix simples, les rôles réseau et batterie en mode avancé. */
-function electrackRoleSelect(_cls) {
+/* Ce que c'est : choix simples ; rôles réseau et batterie en mode avancé (ou s'ils sont déjà choisis). */
+function electrackRoleSelect(_cls, _current, _attrs) {
   const simple = { consumption: '{{Un appareil ou un circuit}}', production: '{{Ma production (solaire…)}}' }
-  let html = '<select class="form-control input-sm ' + _cls + '">'
+  let html = '<select class="form-control input-sm ' + _cls + '" ' + (_attrs || '') + '>'
   for (const key in electrack.roles) {
-    if (simple[key]) {
-      html += '<option value="' + key + '">' + simple[key] + '</option>'
-    } else if (electrackAdvanced) {
-      html += '<option value="' + key + '">' + electrack.escape(electrack.roles[key].name) + '</option>'
+    if (simple[key] || electrackAdvanced || key == _current) {
+      html += '<option value="' + key + '">' + electrack.escape(electrackRoleLabel(key)) + '</option>'
     }
   }
   return html + '</select>'
+}
+
+/* Choix d'une mesure parmi celles d'un appareil (la première, typée, est proposée) */
+function electrackCmdSelect(_cmds, _kind) {
+  if (_cmds.length == 0) {
+    return '<span class="text-muted">-</span>'
+  }
+  let html = '<select class="form-control input-sm electrackDiscoverCmd" data-kind="' + _kind + '">'
+  html += '<option value="">{{Ne pas utiliser}}</option>'
+  _cmds.forEach(function(cmd, index) {
+    let label = cmd.name + ' (' + (cmd.unit || '?') + ')'
+    if (cmd.apparent) label += ' - {{puissance apparente}}'
+    if (cmd.used) label += ' - {{déjà utilisée}}'
+    html += '<option value="' + cmd.id + '"' + ((index == 0 && !cmd.used) ? ' selected' : '') + '>' + electrack.escape(label) + '</option>'
+  })
+  return html + '</select>'
+}
+
+/* Liste d'appareils à cocher (assistant et « Ajouter des appareils ») */
+function electrackPickerHtml(_devices, _tableId) {
+  let html = '<div style="margin-bottom:8px;"><input class="form-control input-sm electrackPickerFilter" data-table="' + _tableId + '" placeholder="{{Rechercher un appareil}}" style="width:250px;display:inline-block;"> '
+  html += '<span class="text-muted electrackPickerCount" style="margin-left:10px;"></span></div>'
+  html += '<div class="table-responsive" style="max-height:450px;overflow:auto;"><table class="table table-condensed" id="' + _tableId + '"><thead><tr>'
+  html += '<th style="width:30px;"></th><th>{{Appareil}}</th><th>{{En ce moment}}</th>'
+  html += '<th class="electrackAdvanced">{{Mesure de puissance}}</th><th class="electrackAdvanced">{{Compteur kWh}}</th><th style="width:230px;">{{C\'est…}}</th></tr></thead><tbody>'
+  _devices.forEach(function(d) {
+    let notes = []
+    if (d.used) notes.push('{{déjà suivi}}')
+    if (d.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : valeur approchée}}')
+    html += '<tr data-id="' + d.eqLogic_id + '"><td><input type="checkbox" class="electrackPickerCheck"></td>'
+    html += '<td class="electrackDevice">' + electrackDeviceHtml(d) + (notes.length > 0 ? '<small class="text-warning">' + notes.join(', ') + '</small>' : '') + '</td>'
+    html += '<td class="electrackLive"></td>'
+    html += '<td class="electrackAdvanced">' + electrackCmdSelect(d.P, 'P') + '</td><td class="electrackAdvanced">' + electrackCmdSelect(d.E, 'E') + '</td>'
+    html += '<td>' + electrackRoleSelect('electrackDiscoverRole', d.role) + '</td></tr>'
+  })
+  if (_devices.length == 0) {
+    html += '<tr><td colspan="6" class="text-center">{{Aucun appareil trouvé}}</td></tr>'
+  }
+  return html + '</tbody></table></div>'
+}
+
+function electrackPickerInit(_tableId, _devices) {
+  let table = document.getElementById(_tableId)
+  table.querySelectorAll('tr[data-id]').forEach(function(tr) {
+    let device = _devices.find(d => d.eqLogic_id == tr.getAttribute('data-id'))
+    let select = tr.querySelector('.electrackDiscoverRole')
+    select.value = device.role
+    if (select.value == '') select.value = 'consumption'
+    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(device, tr)
+  })
+  electrackPickerCount(table)
+}
+
+function electrackPickerCount(_table) {
+  let n = _table.querySelectorAll('.electrackPickerCheck:checked').length
+  _table.closest('.table-responsive').parentNode.querySelector('.electrackPickerCount').textContent = n + ' {{appareil(s) coché(s)}}'
+}
+
+/* Appareils cochés → sources (mesures choisies, valeurs actuelles pour l'affichage) */
+function electrackPickerSources(_tableId, _devices, _taken) {
+  let sources = []
+  let taken = _taken || {}
+  document.querySelectorAll('#' + _tableId + ' tr[data-id]').forEach(function(tr) {
+    if (!tr.querySelector('.electrackPickerCheck').checked) return
+    let device = _devices.find(d => d.eqLogic_id == tr.getAttribute('data-id'))
+    let source = electrackDeviceSource(device, tr, tr.querySelector('.electrackDiscoverRole').value, taken)
+    if (source) sources.push(source)
+  })
+  return sources
+}
+
+/* Une source à partir d'un appareil et des mesures choisies dans $_scope */
+function electrackDeviceSource(_device, _scope, _role, _taken) {
+  let source = { role: _role, displayName: _device.name, power_cmd_id: '', energy_cmd_id: '', isEnable: 1, invert: 0 }
+  let ids = []
+  _scope.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
+    // Une mesure déjà prise n'est pas comptée deux fois.
+    if (select.value == '' || _taken[select.value]) return
+    _taken[select.value] = true
+    let kind = select.getAttribute('data-kind')
+    let prefix = (kind == 'P') ? 'power' : 'energy'
+    let cmd = _device[kind].find(c => String(c.id) == select.value)
+    source[prefix + '_cmd_id'] = '#' + select.value + '#'
+    source[prefix + '_value'] = cmd ? cmd.value : null
+    source[prefix + '_unit'] = cmd ? cmd.unit : ''
+    ids.push(select.value)
+  })
+  if (ids.length == 0) return null
+  source.historyFrom = electrackWizardHistory(_device, ids)
+  return source
 }
 
 /* Étape 2 : appareils mesurés */
 function electrackWizardStep2() {
   let html = '<p>{{Cochez les appareils dont vous voulez suivre la consommation : prises connectées, modules sur un circuit, onduleur solaire… Vous pourrez en ajouter ou en retirer plus tard.}}</p>'
   html += '<div class="alert alert-warning">{{Ne cochez pas les « résumés » ni les totaux qui additionnent déjà d\'autres appareils : la même consommation serait comptée deux fois.}}</div>'
-  html += '<div style="margin-bottom:8px;"><input class="form-control input-sm" id="in_electrackWizardFilter" placeholder="{{Rechercher un appareil}}" style="width:250px;display:inline-block;"> '
-  html += '<span id="span_electrackWizardCount" class="text-muted" style="margin-left:10px;"></span></div>'
-  html += '<div class="table-responsive" style="max-height:450px;overflow:auto;"><table class="table table-condensed" id="table_electrackWizardDevices"><thead><tr>'
-  html += '<th style="width:30px;"></th><th>{{Appareil}}</th><th>{{En ce moment}}</th>'
-  html += '<th class="electrackAdvanced">{{Mesure de puissance}}</th><th class="electrackAdvanced">{{Compteur kWh}}</th><th style="width:230px;">{{C\'est…}}</th></tr></thead><tbody>'
-  electrackWizardDevices().forEach(function(d) {
-    let notes = []
-    if (d.used) notes.push('{{déjà suivi}}')
-    if (d.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : valeur approchée}}')
-    html += '<tr data-id="' + d.eqLogic_id + '"><td><input type="checkbox" class="electrackWizardCheck"></td>'
-    html += '<td class="electrackDevice">' + electrackDeviceHtml(d) + (notes.length > 0 ? '<small class="text-warning">' + notes.join(', ') + '</small>' : '') + '</td>'
-    html += '<td class="electrackLive"></td>'
-    html += '<td class="electrackAdvanced">' + electrackCmdSelect(d.P, 'P') + '</td><td class="electrackAdvanced">' + electrackCmdSelect(d.E, 'E') + '</td>'
-    html += '<td>' + electrackRoleSelect('electrackDiscoverRole') + '</td></tr>'
-  })
-  html += '</tbody></table></div>'
-  let div = document.getElementById('div_electrackWizardStep2')
-  div.innerHTML = html
-  div.querySelectorAll('tr[data-id]').forEach(function(tr) {
-    let device = electrackWizardDevice(tr.getAttribute('data-id'))
-    let select = tr.querySelector('.electrackDiscoverRole')
-    select.value = device.role
-    if (select.value == '') select.value = 'consumption'
-    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(device, tr)
-  })
-  electrackWizardCount()
-}
-
-function electrackWizardCount() {
-  let n = document.querySelectorAll('#table_electrackWizardDevices .electrackWizardCheck:checked').length
-  document.getElementById('span_electrackWizardCount').textContent = n + ' {{appareil(s) coché(s)}}'
+  html += electrackPickerHtml(electrackWizardDevices(), 'table_electrackWizardDevices')
+  document.getElementById('div_electrackWizardStep2').innerHTML = html
+  electrackPickerInit('table_electrackWizardDevices', electrackWizardDevices())
 }
 
 /* Étape 3 : contrat */
@@ -305,30 +365,11 @@ function electrackWizardSources() {
   let sources = []
   let taken = {}
   let main = electrackWizardDevice(document.getElementById('sel_electrackWizardMain').value)
-  let add = function(device, scope, role) {
-    let source = { role: role, displayName: device.name, power_cmd_id: '', energy_cmd_id: '' }
-    let ids = []
-    scope.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
-      // Une commande déjà prise (ex. compteur de l'étape 1 recoché) n'est pas comptée deux fois.
-      if (select.value != '' && !taken[select.value]) {
-        taken[select.value] = true
-        source[(select.getAttribute('data-kind') == 'P') ? 'power_cmd_id' : 'energy_cmd_id'] = '#' + select.value + '#'
-        ids.push(select.value)
-      }
-    })
-    if (ids.length == 0) return
-    source.historyFrom = electrackWizardHistory(device, ids)
-    sources.push(source)
-  }
   if (main) {
-    add(main, document.getElementById('div_electrackWizardMainCmds'), document.getElementById('sel_electrackWizardMainRole').value)
+    let source = electrackDeviceSource(main, document.getElementById('div_electrackWizardMainCmds'), document.getElementById('sel_electrackWizardMainRole').value, taken)
+    if (source) sources.push(source)
   }
-  document.querySelectorAll('#table_electrackWizardDevices tr[data-id]').forEach(function(tr) {
-    if (tr.querySelector('.electrackWizardCheck').checked) {
-      add(electrackWizardDevice(tr.getAttribute('data-id')), tr, tr.querySelector('.electrackDiscoverRole').value)
-    }
-  })
-  return sources
+  return sources.concat(electrackPickerSources('table_electrackWizardDevices', electrackWizardDevices(), taken))
 }
 
 /* Étape 4 : récapitulatif */
@@ -449,21 +490,29 @@ document.querySelector('.eqLogicThumbnailDisplay').addEventListener('change', fu
     electrackWizardMainHistory()
   } else if (event.target.id == 'sel_electrackWizardKind') {
     electrackWizardKind()
-  } else if (event.target.classList.contains('electrackWizardCheck')) {
-    electrackWizardCount()
-  } else if (event.target.closest('#table_electrackWizardDevices .electrackDiscoverCmd')) {
-    // Choisir une mesure coche l'appareil.
-    let tr = event.target.closest('tr')
-    tr.querySelector('.electrackWizardCheck').checked = true
-    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(electrackWizardDevice(tr.getAttribute('data-id')), tr)
-    electrackWizardCount()
   }
 })
 
-document.querySelector('.eqLogicThumbnailDisplay').addEventListener('input', function(event) {
-  if (event.target.id != 'in_electrackWizardFilter') return
+/* Listes d'appareils à cocher : compteur, choix d'une mesure, recherche (accueil et compteur) */
+document.addEventListener('change', function(event) {
+  let table = event.target.closest('table')
+  if (!table || !table.querySelector('.electrackPickerCheck')) return
+  if (event.target.classList.contains('electrackPickerCheck')) {
+    electrackPickerCount(table)
+  } else if (event.target.classList.contains('electrackDiscoverCmd')) {
+    // Choisir une mesure coche l'appareil.
+    let tr = event.target.closest('tr')
+    let devices = (table.id == 'table_electrackPicker') ? electrack.picker : electrackWizardDevices()
+    tr.querySelector('.electrackPickerCheck').checked = true
+    tr.querySelector('.electrackLive').innerHTML = electrackLiveHtml(devices.find(d => d.eqLogic_id == tr.getAttribute('data-id')), tr)
+    electrackPickerCount(table)
+  }
+})
+
+document.addEventListener('input', function(event) {
+  if (!event.target.classList.contains('electrackPickerFilter')) return
   let filter = event.target.value.toLowerCase()
-  document.querySelectorAll('#table_electrackWizardDevices tr[data-id]').forEach(function(tr) {
-    tr.style.display = (filter == '' || electrackWizardDevice(tr.getAttribute('data-id')).name.toLowerCase().indexOf(filter) >= 0) ? '' : 'none'
+  document.querySelectorAll('#' + event.target.getAttribute('data-table') + ' tr[data-id]').forEach(function(tr) {
+    tr.style.display = (filter == '' || tr.querySelector('.electrackDevice').textContent.toLowerCase().indexOf(filter) >= 0) ? '' : 'none'
   })
 })

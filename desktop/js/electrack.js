@@ -145,11 +145,18 @@ function printEqLogic(_eqLogic) {
   const isNew = (_eqLogic.id == undefined || _eqLogic.id == '')
   const isLevel = (_eqLogic.configuration && _eqLogic.configuration.level && _eqLogic.configuration.level != '')
   document.querySelector('.electrackNeedSave').style.display = (isNew && !isLevel) ? '' : 'none'
-  document.querySelector('.electrackIsLevel').style.display = isLevel ? '' : 'none'
+  document.querySelector('.electrackIsLevel').style.display = 'none'
   document.querySelector('.electrackSources').style.display = (isNew || isLevel) ? 'none' : ''
   document.querySelectorAll('.electrackMeterOnly').forEach(el => el.style.display = isLevel ? 'none' : '')
-  for (const id of ['bt_electrackContractTab', 'bt_electrackEnergyTab', 'bt_electrackHealthTab']) {
+  // Compteur : Mes appareils, Mon contrat, Suivi ; onglets techniques en mode avancé.
+  // Équipement de niveau : seulement les onglets Équipement et Commandes.
+  for (const id of ['bt_electrackSourcesTab', 'bt_electrackContractTab', 'bt_electrackEnergyTab']) {
     document.getElementById(id).closest('li').style.display = isLevel ? 'none' : ''
+  }
+  document.querySelectorAll('.electrackTechTab').forEach(li => li.style.display = (isLevel || electrackAdvanced) ? '' : 'none')
+  let active = document.querySelector('.eqLogic .nav-tabs li.active')
+  if (isLevel || !active || active.style.display == 'none') {
+    document.getElementById(isLevel ? 'bt_electrackEqLogicTab' : 'bt_electrackSourcesTab').click()
   }
   if (isNew || isLevel) {
     return
@@ -160,7 +167,7 @@ function printEqLogic(_eqLogic) {
 }
 
 function electrackLoadActiveTab() {
-  const loaders = { contracttab: electrackLoadContract, energytab: electrackLoadEnergy, healthtab: electrackLoadHealth }
+  const loaders = { contracttab: electrackLoadContract, energytab: electrackLoadEnergy }
   for (const id in loaders) {
     let pane = document.getElementById(id)
     if (pane && pane.classList.contains('active')) {
@@ -169,7 +176,7 @@ function electrackLoadActiveTab() {
   }
 }
 
-/* Appelé par le core à la sauvegarde : enregistre aussi les sources */
+/* Appelé par le core à la sauvegarde : enregistre aussi les appareils */
 function saveEqLogic(_eqLogic) {
   if (_eqLogic.id == undefined || _eqLogic.id == '') {
     return _eqLogic
@@ -187,66 +194,183 @@ function electrackLoadSources() {
     electrack.roles = result.roles
     electrack.taxonomy = result.taxonomy
     electrackGroupsDatalist()
-    let tbody = document.querySelector('#table_electrackSources tbody')
-    tbody.innerHTML = ''
-    result.sources.forEach(function(source) {
-      electrackAddSourceRow(source, result.sources)
-    })
+    document.querySelector('#table_electrackSources tbody').innerHTML = ''
+    result.sources.forEach(source => electrackAddSourceRow(source))
+    electrackSortSources()
     jeeFrontEnd.modifyWithoutSave = false
   })
 }
 
-function electrackParentOptions(_sources, _self_id) {
-  let html = '<option value="">{{Compteur général}}</option>'
-  _sources.forEach(function(source) {
-    if (source.id && source.id != _self_id && source.role == 'consumption') {
-      html += '<option value="' + source.id + '">' + electrack.escape(source.displayName) + '</option>'
+/* Appareils de consommation proposés comme « branché sur » */
+function electrackParentOptions(_self_id) {
+  let html = '<option value="">{{Directement sur le compteur}}</option>'
+  document.querySelectorAll('#table_electrackSources tr.electrackSource').forEach(function(tr) {
+    let id = tr.querySelector('.sourceAttr[data-l1key="id"]').value
+    if (id != '' && id != _self_id && tr.querySelector('.sourceAttr[data-l1key="role"]').value == 'consumption') {
+      html += '<option value="' + id + '">' + electrack.escape(electrackSourceName(tr)) + '</option>'
     }
   })
   return html
 }
 
-function electrackAddSourceRow(_source, _sources) {
+function electrackSourceName(_editor) {
+  let input = _editor.querySelector('.sourceAttr[data-l1key="name"]')
+  return (input.value.trim() != '') ? input.value.trim() : (input.getAttribute('data-auto') || '{{Nouvel appareil}}')
+}
+
+electrack.uid = 0
+
+function electrackAddSourceRow(_source) {
   _source = _source || { role: 'consumption', isEnable: 1, invert: 0 }
-  let tr = document.createElement('tr')
-  tr.classList.add('electrackSource')
-  let html = '<td>'
+  let key = 'src' + (++electrack.uid)
+  let tbody = document.querySelector('#table_electrackSources tbody')
+  // Résumé
+  let summary = document.createElement('tr')
+  summary.className = 'electrackSourceSummary cursor'
+  summary.setAttribute('data-key', key)
+  summary.innerHTML = '<td class="electrackSummaryName"></td><td class="electrackSummaryRole"></td><td class="electrackLive"></td><td class="electrackSummaryDate"></td><td><i class="fas fa-chevron-down"></i></td>'
+  // Éditeur
+  let editor = document.createElement('tr')
+  editor.className = 'electrackSource'
+  editor.setAttribute('data-key', key)
+  editor.style.display = 'none'
+  let auto = _source.autoObject ? '{{Comme dans Jeedom}} (' + electrack.escape(_source.autoObject) + ')' : '{{Comme dans Jeedom}}'
+  let objects = '<option value="">' + auto + '</option>'
+  electrack.taxonomy.objects.forEach(o => objects += '<option value="' + o.id + '">' + '&nbsp;&nbsp;'.repeat(o.depth) + electrack.escape(o.name) + '</option>')
+  let jeedomCats = _source.jeedomCategories || []
+  let categories = '<option value="">' + ((jeedomCats.length == 1) ? '{{Comme dans Jeedom}} (' + electrack.escape(electrack.taxonomy.categories[jeedomCats[0]] || jeedomCats[0]) + ')' : '{{À choisir}}') + '</option>'
+  for (const k in electrack.taxonomy.categories) categories += '<option value="' + k + '">' + electrack.escape(electrack.taxonomy.categories[k]) + '</option>'
+  let html = '<td colspan="5" style="background:var(--bg-modal-color, rgba(128,128,128,0.06));padding:10px 15px;">'
   html += '<input class="sourceAttr" data-l1key="id" style="display:none;">'
-  html += '<input class="sourceAttr form-control input-sm" data-l1key="name" placeholder="' + electrack.escape(_source.displayName || '{{Nom de l\'appareil}}') + '">'
-  html += '</td>'
-  html += '<td><select class="sourceAttr form-control input-sm" data-l1key="role">' + electrack.roleOptions() + '</select></td>'
-  for (const kind of ['power', 'energy']) {
-    html += '<td><div class="input-group">'
-    html += '<input class="sourceAttr form-control input-sm roundedLeft" data-l1key="' + kind + '_cmd_id" placeholder="{{Aucune}}">'
-    html += '<span class="input-group-btn"><a class="btn btn-default btn-sm roundedRight bt_electrackSelectCmd" data-kind="' + kind + '" title="{{Choisir une commande}}"><i class="fas fa-list-alt"></i></a></span>'
-    html += '</div></td>'
-  }
-  html += '<td><select class="sourceAttr form-control input-sm" data-l1key="parent_id">' + electrackParentOptions(_sources || [], _source.id) + '</select></td>'
-  html += '<td>' + electrackClassCell(_source) + '</td>'
-  html += '<td>'
-  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="isEnable">{{Active}}</label> '
-  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="invert">{{Inverser le signe}} <sup><i class="fas fa-question-circle tooltips" title="{{À cocher si l\'appareil compte en négatif ce qui devrait être positif (pince montée à l\'envers, onduleur…).}}"></i></sup></label>'
-  html += '<div style="margin-top:4px;">'
-  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_power" placeholder="{{Puissance max (W)}}" title="{{Au-delà, une valeur est considérée comme impossible et écartée. Vide = 36 000 W.}}" style="width:48%;display:inline-block;"> '
-  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_gap" placeholder="{{Trou max (s)}}" title="{{Durée maximale pendant laquelle une puissance sans nouvelle valeur est prolongée. Vide = valeur par défaut.}}" style="width:48%;display:inline-block;">'
+  html += '<div class="row">'
+  html += '<div class="col-sm-3"><label>{{Nom}}</label><input class="sourceAttr form-control input-sm" data-l1key="name" data-auto="' + electrack.escape(_source.displayName || '') + '" placeholder="' + electrack.escape(_source.displayName || '{{Nom de l\'appareil}}') + '"></div>'
+  html += '<div class="col-sm-3"><label>{{C\'est…}}</label>' + electrackRoleSelect('sourceAttr', _source.role, 'data-l1key="role"') + '</div>'
+  html += '<div class="col-sm-3"><label>{{Pièce}}</label><select class="sourceAttr form-control input-sm" data-l1key="object_id">' + objects + '</select></div>'
+  html += '<div class="col-sm-3"><label>{{Type d\'appareil}} <sup><i class="fas fa-question-circle tooltips" title="{{Sert aux totaux par type (chauffage, électroménager…) de la page d\'accueil.}}"></i></sup></label><select class="sourceAttr form-control input-sm electrackTypeSelect" data-l1key="type_id">' + electrackTypeOptions() + '</select></div>'
+  html += '</div><div class="row" style="margin-top:6px;">'
+  html += '<div class="col-sm-6"><label>{{Groupes}} <sup><i class="fas fa-question-circle tooltips" title="{{Facultatif. Regroupements libres (ex. Serveurs, Noël), séparés par des virgules. Un groupe inconnu est créé.}}"></i></sup></label><input class="sourceAttr form-control input-sm" data-l1key="groups" list="dl_electrackGroups" placeholder="{{ex. Serveurs, Noël}}"></div>'
+  html += '<div class="col-sm-3 electrackAdvanced"><label>{{Catégorie}}</label><select class="sourceAttr form-control input-sm" data-l1key="category">' + categories + '</select></div>'
+  html += '<div class="col-sm-3 electrackAdvanced"><label>{{Branché sur}} <sup><i class="fas fa-question-circle tooltips" title="{{Seulement si cet appareil est déjà mesuré par un autre (ex. une prise sur un circuit mesuré par un module). Sinon : directement sur le compteur.}}"></i></sup></label><select class="sourceAttr form-control input-sm" data-l1key="parent_id">' + electrackParentOptions(_source.id) + '</select></div>'
   html += '</div>'
+  html += '<div class="electrackAdvanced" style="margin-top:8px;border-top:1px dashed rgba(128,128,128,0.4);padding-top:8px;"><div class="row">'
+  for (const kind of ['power', 'energy']) {
+    let label = (kind == 'power') ? '{{Mesure de puissance (W)}}' : '{{Compteur kWh}}'
+    html += '<div class="col-sm-4"><label>' + label + '</label><div class="input-group">'
+    html += '<input class="sourceAttr form-control input-sm roundedLeft" data-l1key="' + kind + '_cmd_id" placeholder="{{Aucune}}">'
+    html += '<span class="input-group-btn"><a class="btn btn-default btn-sm roundedRight bt_electrackSelectCmd" title="{{Choisir une commande}}"><i class="fas fa-list-alt"></i></a></span></div></div>'
+  }
+  html += '<div class="col-sm-4"><label>{{Contrôles}}</label><div>'
+  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="isEnable">{{Suivi actif}}</label> '
+  html += '<label class="checkbox-inline"><input type="checkbox" class="sourceAttr" data-l1key="invert">{{Valeurs à l\'envers}} <sup><i class="fas fa-question-circle tooltips" title="{{À cocher si l\'appareil donne en négatif ce qui devrait être positif (module monté à l\'envers, onduleur…).}}"></i></sup></label></div>'
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_power" placeholder="{{Puissance max (W)}}" title="{{Au-delà, une valeur est jugée impossible et écartée. Vide = 36 000 W.}}" style="width:48%;display:inline-block;"> '
+  html += '<input class="sourceAttr form-control input-sm" data-l1key="max_gap" placeholder="{{Éteint après (s)}}" title="{{Sans nouvelle valeur pendant ce délai, l\'appareil est considéré comme sans mesure. Vide = 20 minutes.}}" style="width:48%;display:inline-block;">'
+  html += '</div></div></div>'
+  html += '<div style="margin-top:8px;"><a class="btn btn-default btn-xs bt_electrackCloseSource"><i class="fas fa-chevron-up"></i> {{Fermer}}</a> '
+  html += '<a class="btn btn-danger btn-xs bt_electrackRemoveSource"><i class="fas fa-trash"></i> {{Retirer cet appareil}}</a></div>'
   html += '</td>'
-  html += '<td><i class="fas fa-minus-circle cursor bt_electrackRemoveSource" title="{{Retirer cette source}}" style="color:var(--al-danger-color);"></i></td>'
-  tr.innerHTML = html
-  document.querySelector('#table_electrackSources tbody').appendChild(tr)
+  editor.innerHTML = html
+  tbody.appendChild(summary)
+  tbody.appendChild(editor)
   let values = Object.assign({}, _source)
   values.energy_cmd_id = _source.energy_cmd || _source.energy_cmd_id || ''
   values.power_cmd_id = _source.power_cmd || _source.power_cmd_id || ''
   values.parent_id = _source.parent_id || ''
-  tr.setJeeValues(values, '.sourceAttr')
-  jeeFrontEnd.modifyWithoutSave = true
+  editor.setJeeValues(values, '.sourceAttr')
+  electrack.sourceData = electrack.sourceData || {}
+  electrack.sourceData[key] = _source
+  electrackRenderSummary(key)
+  if (!_source.id) {
+    jeeFrontEnd.modifyWithoutSave = true
+  }
+  return key
 }
 
-/* Événements de l'onglet Sources */
+/* Temps écoulé lisible : « il y a 3 min » */
+function electrackAgo(_date) {
+  if (!_date) return ''
+  let seconds = (Date.now() - new Date(_date.replace(' ', 'T')).getTime()) / 1000
+  if (seconds < 90) return '{{à l\'instant}}'
+  if (seconds < 5400) return '{{il y a}} ' + Math.round(seconds / 60) + ' min'
+  if (seconds < 172800) return '{{il y a}} ' + Math.round(seconds / 3600) + ' h'
+  return '{{il y a}} ' + Math.round(seconds / 86400) + ' {{jours}}'
+}
+
+function electrackRenderSummary(_key) {
+  let summary = document.querySelector('tr.electrackSourceSummary[data-key="' + _key + '"]')
+  let editor = document.querySelector('tr.electrackSource[data-key="' + _key + '"]')
+  let source = electrack.sourceData[_key] || {}
+  let role = editor.querySelector('.sourceAttr[data-l1key="role"]').value
+  const icons = { consumption: 'fa-plug', production: 'fa-solar-panel', grid_import: 'fa-bolt', grid_export: 'fa-bolt', grid: 'fa-bolt', battery: 'fa-car-battery', battery_charge: 'fa-car-battery', battery_discharge: 'fa-car-battery' }
+  let depth = 0
+  for (let parent = editor.querySelector('.sourceAttr[data-l1key="parent_id"]').value, i = 0; parent != '' && i < 10; i++) {
+    let parentEditor = Array.from(document.querySelectorAll('#table_electrackSources tr.electrackSource')).find(tr => tr.querySelector('.sourceAttr[data-l1key="id"]').value == parent)
+    if (!parentEditor) break
+    depth++
+    parent = parentEditor.querySelector('.sourceAttr[data-l1key="parent_id"]').value
+  }
+  let enabled = editor.querySelector('.sourceAttr[data-l1key="isEnable"]').checked
+  summary.querySelector('.electrackSummaryName').innerHTML = '<span style="padding-left:' + (depth * 25) + 'px;">' + (depth > 0 ? '<i class="fas fa-level-up-alt fa-rotate-90 text-muted"></i> ' : '') + '<i class="fas ' + (icons[role] || 'fa-plug') + '"></i> ' + electrack.escape(electrackSourceName(editor)) + '</span>' + (enabled ? '' : ' <span class="label label-default">{{suivi désactivé}}</span>')
+  summary.querySelector('.electrackSummaryRole').textContent = electrackRoleLabel(role)
+  let parts = []
+  for (const kind of ['power', 'energy']) {
+    if (source[kind + '_value'] !== null && source[kind + '_value'] !== undefined && source[kind + '_value'] !== '' && editor.querySelector('.sourceAttr[data-l1key="' + kind + '_cmd_id"]').value != '') {
+      parts.push(electrackLiveText({ value: source[kind + '_value'], unit: source[kind + '_unit'] }))
+    }
+  }
+  summary.querySelector('.electrackLive').innerHTML = (parts.length > 0) ? parts.join(' · ') : '<span class="text-muted">-</span>'
+  let date = [source.power_date, source.energy_date].filter(d => d).sort().pop()
+  let old = date && (Date.now() - new Date(date.replace(' ', 'T')).getTime()) > 3600000
+  summary.querySelector('.electrackSummaryDate').innerHTML = !date ? (source.id ? '' : '<span class="text-info">{{à sauvegarder}}</span>') : (old ? '<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> ' + electrackAgo(date) + '</span>' : '<span class="text-success"><i class="fas fa-check"></i> ' + electrackAgo(date) + '</span>')
+}
+
+/* Ordre : arrivée réseau, production et batterie, puis appareils sous leur parent. */
+function electrackSortSources() {
+  let tbody = document.querySelector('#table_electrackSources tbody')
+  let editors = Array.from(tbody.querySelectorAll('tr.electrackSource'))
+  let info = editors.map(tr => ({ tr: tr, key: tr.getAttribute('data-key'), id: tr.querySelector('.sourceAttr[data-l1key="id"]').value, parent: tr.querySelector('.sourceAttr[data-l1key="parent_id"]').value, role: tr.querySelector('.sourceAttr[data-l1key="role"]').value }))
+  let ordered = []
+  const rank = r => (r == 'consumption') ? 2 : ((r.indexOf('grid') == 0) ? 0 : 1)
+  info.filter(i => i.role != 'consumption').sort((a, b) => rank(a.role) - rank(b.role)).forEach(i => ordered.push(i))
+  let visit = function(parent) {
+    info.filter(i => i.role == 'consumption' && i.parent == parent && ordered.indexOf(i) < 0).forEach(function(i) {
+      ordered.push(i)
+      if (i.id != '') visit(i.id)
+    })
+  }
+  visit('')
+  info.filter(i => ordered.indexOf(i) < 0).forEach(i => ordered.push(i))
+  ordered.forEach(function(i) {
+    tbody.appendChild(tbody.querySelector('tr.electrackSourceSummary[data-key="' + i.key + '"]'))
+    tbody.appendChild(i.tr)
+    electrackRenderSummary(i.key)
+  })
+}
+
+/* Événements de l'onglet Mes appareils */
 document.getElementById('sourcestab').addEventListener('click', function(event) {
   let target
+  if (target = event.target.closest('tr.electrackSourceSummary')) {
+    let editor = document.querySelector('tr.electrackSource[data-key="' + target.getAttribute('data-key') + '"]')
+    let open = editor.style.display == 'none'
+    editor.style.display = open ? '' : 'none'
+    target.querySelector('.fa-chevron-down, .fa-chevron-up').className = 'fas ' + (open ? 'fa-chevron-up' : 'fa-chevron-down')
+    if (open) {
+      // Liste « branché sur » à jour (appareils ajoutés ou renommés entre-temps).
+      let select = editor.querySelector('.sourceAttr[data-l1key="parent_id"]')
+      let value = select.value
+      select.innerHTML = electrackParentOptions(editor.querySelector('.sourceAttr[data-l1key="id"]').value)
+      select.value = value
+    }
+    return
+  }
+  if (target = event.target.closest('.bt_electrackCloseSource')) {
+    let key = target.closest('tr').getAttribute('data-key')
+    document.querySelector('tr.electrackSourceSummary[data-key="' + key + '"]').click()
+    return
+  }
   if (target = event.target.closest('#bt_electrackAddSource')) {
-    electrackAddSourceRow(null, [])
+    let key = electrackAddSourceRow(null)
+    document.querySelector('tr.electrackSourceSummary[data-key="' + key + '"]').click()
     return
   }
   if (target = event.target.closest('.bt_electrackSelectCmd')) {
@@ -258,25 +382,29 @@ document.getElementById('sourcestab').addEventListener('click', function(event) 
     return
   }
   if (target = event.target.closest('.bt_electrackRemoveSource')) {
-    let tr = target.closest('tr')
-    let id = tr.querySelector('.sourceAttr[data-l1key="id"]').value
+    let editor = target.closest('tr')
+    let key = editor.getAttribute('data-key')
+    let id = editor.querySelector('.sourceAttr[data-l1key="id"]').value
+    let remove = function() {
+      document.querySelector('tr.electrackSourceSummary[data-key="' + key + '"]').remove()
+      editor.remove()
+    }
     if (id == '') {
-      tr.remove()
+      remove()
       return
     }
-    jeeDialog.confirm('{{Retirer cette source ? Ses mesures enregistrées seront supprimées.}}', function(result) {
+    jeeDialog.confirm('{{Retirer cet appareil ? Ses mesures enregistrées seront supprimées.}}', function(result) {
       if (result) {
-        electrack.ajax('removeSource', { id: id }, function() {
-          tr.remove()
-        })
+        electrack.ajax('removeSource', { id: id }, remove)
       }
     })
     return
   }
   if (target = event.target.closest('#bt_electrackDiscover')) {
-    electrack.ajax('discover', {}, function(result) {
-      electrack.discovered = result
-      electrackRenderDiscover()
+    electrack.ajax('wizardData', {}, function(data) {
+      electrack.picker = data.devices.filter(d => !d.derived && d.isEnable == 1)
+      document.getElementById('div_electrackPicker').innerHTML = electrackPickerHtml(electrack.picker, 'table_electrackPicker')
+      electrackPickerInit('table_electrackPicker', electrack.picker)
       document.getElementById('div_electrackDiscover').style.display = ''
     })
     return
@@ -286,95 +414,45 @@ document.getElementById('sourcestab').addEventListener('click', function(event) 
     return
   }
   if (target = event.target.closest('#bt_electrackDiscoverAdd')) {
-    electrackAddDiscovered()
+    electrackAddPicked()
     return
   }
 })
 
-document.getElementById('in_electrackDiscoverFilter').addEventListener('input', electrackRenderDiscover)
-document.getElementById('cb_electrackShowAll').addEventListener('change', electrackRenderDiscover)
-
-function electrackCmdSelect(_cmds, _kind) {
-  if (_cmds.length == 0) {
-    return '<span class="text-muted">-</span>'
+document.getElementById('sourcestab').addEventListener('change', function(event) {
+  let editor = event.target.closest('tr.electrackSource')
+  if (editor && event.target.classList.contains('sourceAttr')) {
+    let key = editor.getAttribute('data-key')
+    if (['role', 'parent_id'].indexOf(event.target.getAttribute('data-l1key')) >= 0) {
+      electrackSortSources()
+    } else {
+      electrackRenderSummary(key)
+    }
   }
-  let html = '<select class="form-control input-sm electrackDiscoverCmd" data-kind="' + _kind + '">'
-  html += '<option value="">{{Ne pas utiliser}}</option>'
-  _cmds.forEach(function(cmd, index) {
-    let label = cmd.name + ' (' + (cmd.unit || '?') + ')'
-    if (cmd.apparent) {
-      label += ' - {{puissance apparente}}'
-    }
-    if (cmd.used) {
-      label += ' - {{déjà utilisée}}'
-    }
-    html += '<option value="' + cmd.id + '"' + ((index == 0 && !cmd.used) ? ' selected' : '') + '>' + electrack.escape(label) + '</option>'
-  })
-  return html + '</select>'
-}
+})
 
-function electrackRenderDiscover() {
-  let filter = document.getElementById('in_electrackDiscoverFilter').value.toLowerCase()
-  let showAll = document.getElementById('cb_electrackShowAll').checked
-  let tbody = document.querySelector('#table_electrackDiscover tbody')
-  let html = ''
-  electrack.discovered.forEach(function(item, index) {
-    if (!showAll && (item.derived || item.isEnable != 1)) {
-      return
-    }
-    if (filter != '' && item.name.toLowerCase().indexOf(filter) < 0) {
-      return
-    }
-    let notes = []
-    if (item.used) notes.push('{{déjà suivi}}')
-    if (item.derived) notes.push('{{calcul d\'un autre plugin}}')
-    if (item.isEnable != 1) notes.push('{{désactivé}}')
-    if (item.P.some(c => c.apparent)) notes.push('{{puissance apparente (VA) : approximation de la puissance réelle}}')
-    html += '<tr data-index="' + index + '">'
-    html += '<td><input type="checkbox" class="electrackDiscoverCheck"></td>'
-    html += '<td>' + electrack.escape(item.name) + ' <span class="label label-default">' + electrack.escape(item.plugin) + '</span>'
-    if (notes.length > 0) html += '<br><small class="text-muted">' + notes.join(', ') + '</small>'
-    html += '</td>'
-    html += '<td>' + electrackCmdSelect(item.P, 'P') + '</td>'
-    html += '<td>' + electrackCmdSelect(item.E, 'E') + '</td>'
-    html += '<td><select class="form-control input-sm electrackDiscoverRole">' + electrack.roleOptions() + '</select></td>'
-    html += '</tr>'
-  })
-  tbody.innerHTML = (html == '') ? '<tr><td colspan="5" class="text-center">{{Aucun appareil trouvé}}</td></tr>' : html
-  tbody.querySelectorAll('tr[data-index]').forEach(function(tr) {
-    tr.querySelector('.electrackDiscoverRole').value = electrack.discovered[tr.getAttribute('data-index')].role
-  })
-}
+document.getElementById('sourcestab').addEventListener('input', function(event) {
+  let editor = event.target.closest('tr.electrackSource')
+  if (editor && event.target.getAttribute('data-l1key') == 'name') {
+    electrackRenderSummary(editor.getAttribute('data-key'))
+  }
+})
 
-function electrackAddDiscovered() {
-  let added = 0
-  document.querySelectorAll('#table_electrackDiscover tbody tr[data-index]').forEach(function(tr) {
-    if (!tr.querySelector('.electrackDiscoverCheck').checked) {
-      return
-    }
-    let source = { role: tr.querySelector('.electrackDiscoverRole').value, isEnable: 1, invert: 0 }
-    tr.querySelectorAll('.electrackDiscoverCmd').forEach(function(select) {
-      if (select.value != '') {
-        source[(select.getAttribute('data-kind') == 'P') ? 'power_cmd_id' : 'energy_cmd_id'] = '#' + select.value + '#'
-      }
-    })
-    if (!source.power_cmd_id && !source.energy_cmd_id) {
-      return
-    }
-    source.displayName = electrack.discovered[tr.getAttribute('data-index')].name
-    electrackAddSourceRow(source, [])
-    added++
-  })
-  if (added == 0) {
-    jeedomUtils.showAlert({ message: '{{Cochez au moins un appareil avec une commande choisie.}}', level: 'warning' })
+function electrackAddPicked() {
+  let picked = electrackPickerSources('table_electrackPicker', electrack.picker)
+  if (picked.length == 0) {
+    jeedomUtils.showAlert({ message: '{{Cochez au moins un appareil.}}', level: 'warning' })
     return
   }
+  picked.forEach(function(source) {
+    electrackAddSourceRow(source)
+  })
+  electrackSortSources()
   document.getElementById('div_electrackDiscover').style.display = 'none'
-  jeedomUtils.showAlert({ message: added + ' {{source(s) ajoutée(s). Pensez à sauvegarder.}}', level: 'success' })
+  jeedomUtils.showAlert({ message: picked.length + ' {{appareil(s) ajouté(s). Pensez à sauvegarder.}}', level: 'success' })
 }
 
-/* Onglet Santé */
-document.getElementById('bt_electrackHealthTab').addEventListener('click', electrackLoadHealth)
+/* Suivi (énergie et état des mesures) */
 document.getElementById('bt_electrackHealthRefresh').addEventListener('click', electrackLoadHealth)
 
 function electrackLoadHealth() {
@@ -439,6 +517,7 @@ function electrackEuro(_value) {
 }
 
 function electrackLoadEnergy() {
+  electrackLoadHealth()
   electrack.ajax('tree', { eqLogic_id: electrack.eqLogicId(), period: document.getElementById('sel_electrackPeriod').value }, function(tree) {
     // Bilan du compteur : n'affiche que ce qui existe
     let labels = {
@@ -529,27 +608,6 @@ function electrackTypeOptions() {
     html += '<option value="' + type.id + '">' + '&nbsp;&nbsp;'.repeat(type.depth) + electrack.escape(type.name) + '</option>'
   })
   return html + '<option value="__new__">{{+ Nouveau type…}}</option>'
-}
-
-function electrackClassCell(_source) {
-  let auto = _source.autoObject ? '{{Pièce auto}} : ' + electrack.escape(_source.autoObject) : '{{Pièce : celle de l\'équipement}}'
-  let objects = '<option value="">' + auto + '</option>'
-  electrack.taxonomy.objects.forEach(function(object) {
-    objects += '<option value="' + object.id + '">' + '&nbsp;&nbsp;'.repeat(object.depth) + electrack.escape(object.name) + '</option>'
-  })
-  let jeedomCats = _source.jeedomCategories || []
-  let autoCat = (jeedomCats.length == 1) ? '{{Catégorie auto}} : ' + electrack.escape(electrack.taxonomy.categories[jeedomCats[0]] || jeedomCats[0]) : '{{Catégorie : à choisir}}'
-  let categories = '<option value="">' + autoCat + '</option>'
-  for (const key in electrack.taxonomy.categories) {
-    categories += '<option value="' + key + '">' + electrack.escape(electrack.taxonomy.categories[key]) + '</option>'
-  }
-  let html = '<div style="display:flex;flex-wrap:wrap;gap:3px;">'
-  html += '<select class="sourceAttr form-control input-sm" data-l1key="object_id" style="width:49%;">' + objects + '</select>'
-  html += '<select class="sourceAttr form-control input-sm" data-l1key="category" style="width:49%;' + ((jeedomCats.length != 1 && !_source.category) ? 'border-color:var(--al-warning-color);' : '') + '">' + categories + '</select>'
-  html += '<select class="sourceAttr form-control input-sm electrackTypeSelect" data-l1key="type_id" style="width:49%;">' + electrackTypeOptions() + '</select>'
-  html += '<input class="sourceAttr form-control input-sm" data-l1key="groups" list="dl_electrackGroups" placeholder="{{Groupes (ex. Serveurs, Noël)}}" title="{{Séparez les groupes par des virgules. Un groupe inconnu est créé.}}" style="width:49%;">'
-  html += '</div>'
-  return html
 }
 
 document.getElementById('sourcestab').addEventListener('change', function(event) {

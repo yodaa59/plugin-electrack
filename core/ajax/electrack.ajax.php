@@ -53,6 +53,8 @@ try {
                 $cmd = $source->getCmd($kind);
                 $item[$prefix . '_cmd'] = is_object($cmd) ? '#' . $cmd->getHumanName() . '#' : '';
                 $item[$prefix . '_unit'] = is_object($cmd) ? $cmd->getUnite() : '';
+                $item[$prefix . '_value'] = is_object($cmd) ? $cmd->execCmd() : null;
+                $item[$prefix . '_date'] = is_object($cmd) ? $cmd->getValueDate() : null;
             }
             $return[] = $item;
         }
