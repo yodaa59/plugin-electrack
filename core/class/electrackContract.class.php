@@ -423,6 +423,22 @@ class electrackContract {
 		return in_array($_flow, self::SELL_FLOWS) ? -$_energy / 1000 * $price['resale'] : $_energy / 1000 * $price['price'];
 	}
 
+	/* Prix et abonnement TTC en vigueur maintenant, pour le résumé du contrat. */
+	public static function currentSummary($_eqLogic_id) {
+		self::clearCache();
+		$tariff = self::tariffAt($_eqLogic_id, time());
+		if ($tariff === null) {
+			return null;
+		}
+		$price = self::priceAt($_eqLogic_id, time());
+		return array(
+			'start_date' => $tariff['start_date'],
+			'price' => round($price['price'], 4),
+			'label' => $price['label'],
+			'subscription' => round(self::monthlySubscription($tariff, time()), 2),
+		);
+	}
+
 	/* Abonnement (€) d'un compteur sur [$_from, $_to[ (dates), au prorata des jours, jusqu'à aujourd'hui inclus. */
 	public static function subscription($_eqLogic_id, $_from, $_to) {
 		$total = 0;

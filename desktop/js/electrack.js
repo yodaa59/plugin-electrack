@@ -186,6 +186,7 @@ function saveEqLogic(_eqLogic) {
     sources.push(tr.getJeeValues('.sourceAttr')[0])
   })
   electrack.ajax('saveSources', { eqLogic_id: _eqLogic.id, sources: JSON.stringify(sources) }, null, false)
+  electrackSaveContractNow()
   return _eqLogic
 }
 
@@ -696,10 +697,15 @@ document.getElementById('bt_electrackContractTab').addEventListener('click', ele
 function electrackLoadContract() {
   electrack.ajax('getContract', { eqLogic_id: electrack.eqLogicId() }, function(result) {
     electrack.contractTemplates = result.templates
+    electrack.contractInfo = result
     let contract = result.contract
     document.getElementById('sel_electrackContractKind').value = contract ? contract.kind : ''
     document.getElementById('in_electrackKva').value = (contract && contract.kva !== null) ? contract.kva : ''
     document.getElementById('in_electrackTempoCmd').value = (contract && contract.tempo_cmd) ? contract.tempo_cmd : ''
+    let ht = contract && contract.tariffs.some(t => t.taxes && t.taxes.mode == 'ht')
+    document.getElementById('sel_electrackTaxMode').value = ht ? 'ht' : 'ttc'
+    let source = (contract && contract.tempo_cmd) ? 'cmd' : (result.tempoOnline.enabled ? 'online' : ((result.tempoCmds.length > 0 && !contract) ? 'cmd' : 'manual'))
+    document.getElementById('sel_electrackTempoSource').value = source
     document.getElementById('div_electrackTariffs').innerHTML = ''
     if (contract) {
       contract.tariffs.forEach(t => electrackAddTariffCard(t))
@@ -707,25 +713,84 @@ function electrackLoadContract() {
     electrackSortTariffs()
     let recalc = document.getElementById('div_electrackRecalc')
     recalc.style.display = result.recalc ? '' : 'none'
-    recalc.innerHTML = result.recalc ? '<i class="fas fa-sync fa-spin"></i> {{Recalcul des coûts en cours depuis le}} ' + result.recalc.substr(0, 10) + ' {{(par petits lots, toutes les 5 minutes)}}' : ''
+    recalc.innerHTML = result.recalc ? '<i class="fas fa-sync fa-spin"></i> {{Les coûts sont en cours de recalcul depuis le}} ' + electrackWizardDate(result.recalc) + ' {{(quelques minutes)}}' : ''
+    electrackRenderSummaryContract()
     electrackRenderTempoDays(result.tempo)
     electrackRenderTempoOnline(result.tempoOnline)
     electrackContractVisibility()
     electrackLoadOffers()
+    electrack.contractDirty = false
   })
+}
+
+/* Résumé en haut de l'onglet : contrat et prix actuels TTC */
+function electrackRenderSummaryContract() {
+  let info = electrack.contractInfo
+  let div = document.getElementById('div_electrackContractSummary')
+  if (!info || !info.contract) {
+    div.innerHTML = '<div class="alert alert-info">{{Pas encore de contrat : choisissez votre type de contrat ci-dessous et recopiez les prix de votre facture pour voir vos dépenses en euros.}}</div>'
+    return
+  }
+  let kind = document.querySelector('#sel_electrackContractKind option[value="' + info.contract.kind + '"]').textContent
+  let html = '<div class="alert alert-success"><strong><i class="fas fa-file-invoice"></i> ' + electrack.escape(kind) + '</strong>'
+  if (info.contract.kva) html += ' · ' + info.contract.kva + ' kVA'
+  if (info.now) {
+    html += '<br>{{Aujourd\'hui}} : <strong>' + electrackPrice(info.now.price) + ' €/kWh</strong> ' + (info.contract.kind == 'base' ? '' : '(' + electrack.escape(info.now.label) + ') ') + '{{taxes comprises}}'
+    html += ' · {{abonnement}} <strong>' + electrackPrice(info.now.subscription, 2) + ' €/{{mois}}</strong> ({{prix du}} ' + electrackWizardDate(info.now.start_date) + ')'
+  } else {
+    html += '<br><span class="text-warning">{{Aucun prix ne s\'applique aujourd\'hui : vérifiez les dates ci-dessous.}}</span>'
+  }
+  div.innerHTML = html + '</div>'
+}
+
+function electrackPrice(_value, _decimals) {
+  return Number(_value).toLocaleString(undefined, { minimumFractionDigits: _decimals || 4, maximumFractionDigits: _decimals || 4 })
 }
 
 function electrackContractVisibility() {
   let kind = document.getElementById('sel_electrackContractKind').value
+  let features = (electrack.contractInfo || {}).features || {}
   document.querySelectorAll('.electrackContractField').forEach(el => el.style.display = (kind == '') ? 'none' : '')
   document.querySelectorAll('.electrackContractTempo').forEach(el => el.style.display = (kind == 'tempo') ? '' : 'none')
-  document.getElementById('bt_electrackSaveContract').style.display = ''
-  if (kind == '') {
-    // Le bouton reste accessible pour supprimer un contrat existant.
-    document.getElementById('bt_electrackSaveContract').closest('.electrackContractField').style.display = ''
-    document.getElementById('div_electrackTariffs').innerHTML = ''
-  }
+  let ht = document.getElementById('sel_electrackTaxMode').value == 'ht'
+  document.querySelector('.electrackTaxHelp').style.display = ht ? '' : 'none'
+  document.querySelectorAll('#div_electrackTariffs .electrackTariff').forEach(function(card) {
+    card.querySelector('.electrackTaxMode').value = ht ? 'ht' : 'ttc'
+    card.querySelector('.electrackTaxes').style.display = ht ? '' : 'none'
+    card.querySelectorAll('.electrackResale').forEach(el => el.style.display = (features.production || electrackAdvanced) ? '' : 'none')
+  })
+  let source = document.getElementById('sel_electrackTempoSource').value
+  document.querySelector('.electrackTempoCmd').style.display = (source == 'cmd') ? '' : 'none'
+  document.getElementById('span_electrackTempoOnline').style.display = (source == 'online') ? '' : 'none'
+  let candidates = ((electrack.contractInfo || {}).tempoCmds || []).filter(c => c.human != document.getElementById('in_electrackTempoCmd').value)
+  document.getElementById('span_electrackTempoCandidates').innerHTML = candidates.map(c => '{{Trouvée}} : <a class="cursor bt_electrackUseTempoCmd" data-human="' + electrack.escape(c.human) + '">' + electrack.escape(c.human) + '</a> ({{aujourd\'hui}} ' + c.color + ')').join('<br>')
 }
+
+/* Toute modification de l'onglet sera enregistrée avec le bouton Sauvegarder du compteur. */
+document.getElementById('contracttab').addEventListener('change', function(event) {
+  if (event.target.closest('#div_electrackComparator') || event.target.closest('#div_electrackNewVersion') || event.target.closest('#div_electrackTempoDays')) return
+  electrack.contractDirty = true
+  jeeFrontEnd.modifyWithoutSave = true
+  if (['sel_electrackTaxMode', 'sel_electrackTempoSource'].indexOf(event.target.id) >= 0) {
+    electrackContractVisibility()
+  }
+})
+
+document.getElementById('contracttab').addEventListener('click', function(event) {
+  let target
+  if (target = event.target.closest('.bt_electrackUseTempoCmd')) {
+    document.getElementById('in_electrackTempoCmd').value = target.getAttribute('data-human')
+    electrack.contractDirty = true
+    jeeFrontEnd.modifyWithoutSave = true
+    electrackContractVisibility()
+  } else if (target = event.target.closest('.bt_electrackEditTariff')) {
+    let body = target.closest('.electrackTariff').querySelector('.electrackTariffBody')
+    body.style.display = (body.style.display == 'none') ? '' : 'none'
+  } else if (event.target.closest('#bt_electrackToggleCompare')) {
+    let div = document.getElementById('div_electrackComparator')
+    div.style.display = (div.style.display == 'none') ? '' : 'none'
+  }
+})
 
 document.getElementById('sel_electrackContractKind').addEventListener('change', function() {
   document.getElementById('div_electrackTariffs').innerHTML = ''
@@ -733,6 +798,7 @@ document.getElementById('sel_electrackContractKind').addEventListener('change', 
     let today = new Date()
     electrackAddTariffCard({ start_date: today.getFullYear() + '-01-01', periods: (electrack.contractTemplates[this.value] || {}).periods || [] })
     electrackSortTariffs()
+    document.querySelector('#div_electrackTariffs .electrackTariffBody').style.display = ''
   }
   electrackContractVisibility()
 })
@@ -740,22 +806,46 @@ document.getElementById('sel_electrackContractKind').addEventListener('change', 
 document.getElementById('bt_electrackTempoCmd').addEventListener('click', function() {
   jeedom.cmd.getSelectModal({ cmd: { type: 'info' } }, function(result) {
     document.getElementById('in_electrackTempoCmd').value = result.human
+    electrack.contractDirty = true
+    jeeFrontEnd.modifyWithoutSave = true
   })
 })
 
+/* « Mes prix ont changé » : la date d'abord, puis les prix (copie des plus récents). */
 document.getElementById('bt_electrackAddTariff').addEventListener('click', function() {
-  // Nouvelle version : copie de la plus récente, à la date du jour, ajoutée à la fin.
-  let cards = document.querySelectorAll('#div_electrackTariffs .electrackTariff')
-  let base = cards.length > 0 ? electrackReadTariff(cards[cards.length - 1]) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
-  // Date proposée : le 1er du mois qui suit la version la plus récente (à corriger d'après la facture).
-  base.start_date = electrackToday()
-  if (cards.length > 0 && base.start_date != '' && cards[cards.length - 1].querySelector('.electrackTariffDate').value != '') {
-    let last = new Date(cards[cards.length - 1].querySelector('.electrackTariffDate').value + 'T12:00:00')
-    let next = new Date(last.getFullYear(), last.getMonth() + 1, 1, 12)
-    base.start_date = next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0') + '-01'
+  document.getElementById('in_electrackNewVersionDate').value = ''
+  document.getElementById('div_electrackNewVersion').style.display = ''
+  document.getElementById('in_electrackNewVersionDate').focus()
+})
+
+document.getElementById('bt_electrackNewVersionCancel').addEventListener('click', function() {
+  document.getElementById('div_electrackNewVersion').style.display = 'none'
+})
+
+document.getElementById('bt_electrackNewVersionOk').addEventListener('click', function() {
+  let date = document.getElementById('in_electrackNewVersionDate').value
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    jeedomUtils.showAlert({ message: '{{Indiquez la date à partir de laquelle les nouveaux prix s\'appliquent.}}', level: 'warning' })
+    return
   }
+  let cards = Array.from(document.querySelectorAll('#div_electrackTariffs .electrackTariff'))
+  if (cards.some(card => card.querySelector('.electrackTariffDate').value == date)) {
+    jeedomUtils.showAlert({ message: '{{Des prix existent déjà à cette date : modifiez-les plutôt.}}', level: 'warning' })
+    return
+  }
+  // Base : les prix en vigueur juste avant cette date.
+  let before = cards.filter(card => card.querySelector('.electrackTariffDate').value < date).pop() || cards[cards.length - 1]
+  let base = before ? electrackReadTariff(before) : { periods: (electrack.contractTemplates[document.getElementById('sel_electrackContractKind').value] || {}).periods || [] }
+  base.start_date = date
   electrackAddTariffCard(base)
   electrackSortTariffs()
+  electrackContractVisibility()
+  let card = Array.from(document.querySelectorAll('#div_electrackTariffs .electrackTariff')).find(c => c.querySelector('.electrackTariffDate').value == date)
+  card.querySelector('.electrackTariffBody').style.display = ''
+  document.getElementById('div_electrackNewVersion').style.display = 'none'
+  electrack.contractDirty = true
+  jeeFrontEnd.modifyWithoutSave = true
+  jeedomUtils.showAlert({ message: '{{Modifiez les prix qui ont changé, puis sauvegardez.}}', level: 'info' })
 })
 
 function electrackToday() {
@@ -763,7 +853,7 @@ function electrackToday() {
   return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
 }
 
-/* Versions dans l'ordre chronologique ; repère celle en vigueur aujourd'hui. */
+/* Versions dans l'ordre chronologique, résumées sur une ligne ; repère celle en vigueur. */
 function electrackSortTariffs() {
   let container = document.getElementById('div_electrackTariffs')
   let cards = Array.from(container.querySelectorAll('.electrackTariff'))
@@ -776,19 +866,26 @@ function electrackSortTariffs() {
     if (date != '' && date <= today) current = card
   })
   cards.forEach(function(card) {
-    let label = card.querySelector('.electrackTariffCurrent')
-    if (label) label.remove()
-    if (card === current) {
-      card.querySelector('.electrackTariffDate').insertAdjacentHTML('afterend', ' <span class="label label-success electrackTariffCurrent">{{en vigueur}}</span>')
-    } else if (card.querySelector('.electrackTariffDate').value > today) {
-      card.querySelector('.electrackTariffDate').insertAdjacentHTML('afterend', ' <span class="label label-info electrackTariffCurrent">{{à venir}}</span>')
-    }
+    let date = card.querySelector('.electrackTariffDate').value
+    let tag = (card === current) ? ' <span class="label label-success">{{en vigueur}}</span>' : ((date > today) ? ' <span class="label label-info">{{à venir}}</span>' : '')
+    let header = card.querySelector('.electrackTariffHeader')
+    if (header) header.innerHTML = electrackTariffSummary(card) + tag
   })
+  if (cards.length == 1) {
+    cards[0].querySelector('.electrackTariffBody').style.display = ''
+  }
 }
 
-// Tri à la sortie du champ seulement : pendant la frappe de l'année, la date est déjà « valide ».
+function electrackTariffSummary(_card) {
+  let t = electrackReadTariff(_card)
+  let kind = _card.getAttribute('data-kind')
+  let price = (kind == 'tempo') ? '{{prix Tempo}}' : ((t.default_price || '?') + ' €/kWh' + (t.periods.length > 0 ? ' (' + t.periods.map(p => p.name + ' ' + (p.price || '?')).join(', ') + ')' : ''))
+  return '<strong>{{Depuis le}} ' + (t.start_date ? electrackWizardDate(t.start_date) : '?') + '</strong> · {{abonnement}} ' + (t.subscription || '?') + ' €/{{mois}} · ' + price
+}
+
+// Résumé et tri à la sortie d'un champ : pendant la frappe de l'année, la date est déjà « valide ».
 document.getElementById('div_electrackTariffs').addEventListener('focusout', function(event) {
-  if (event.target.classList.contains('electrackTariffDate')) {
+  if (event.target.closest('.electrackTariff')) {
     electrackSortTariffs()
   }
 })
@@ -815,25 +912,35 @@ function electrackPeriodRow(_period, _kind) {
 
 function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
   let kind = _kind || document.getElementById('sel_electrackContractKind').value
-  let html = '<div class="panel panel-default electrackTariff" data-kind="' + kind + '"><div class="panel-body">'
+  // Versions du contrat : résumé sur une ligne, détail replié. Offres et assistant : détail affiché.
+  let collapsible = !_container && !_offer
+  let html = '<div class="panel panel-default electrackTariff" data-kind="' + kind + '"><div class="panel-body" style="padding:8px 12px;">'
+  if (collapsible) {
+    html += '<div><span class="electrackTariffHeader"></span>'
+    html += ' <a class="btn btn-default btn-xs bt_electrackEditTariff"><i class="fas fa-pen"></i> {{Modifier}}</a>'
+    html += ' <a class="btn btn-default btn-xs bt_electrackRemoveTariff" title="{{Supprimer ces prix}}"><i class="fas fa-trash"></i></a></div>'
+    html += '<div class="electrackTariffBody" style="display:none;margin-top:8px;">'
+  } else {
+    html += '<div class="electrackTariffBody">'
+  }
   if (_offer) {
     html += '<div style="margin-bottom:6px;"><strong>{{Nom de l\'offre}}</strong> <input class="form-control input-sm electrackOfferName" value="' + electrack.escape(_offer.name || '') + '" style="width:250px;display:inline-block;">'
     html += '<input class="electrackOfferId" type="hidden" value="' + electrack.escape(_offer.id || '') + '"></div>'
   } else {
-    html += '<div style="margin-bottom:6px;"><strong>{{En vigueur à partir du}}</strong> <input type="date" class="form-control input-sm electrackTariffDate" value="' + electrack.escape(_tariff.start_date || '') + '" style="width:160px;display:inline-block;">'
-    html += ' <i class="fas fa-trash cursor bt_electrackRemoveTariff pull-right" title="{{Supprimer cette version}}"></i></div>'
+    html += '<div style="margin-bottom:6px;"><strong>{{À partir du}}</strong> <input type="date" class="form-control input-sm electrackTariffDate" value="' + electrack.escape(_tariff.start_date || '') + '" style="width:160px;display:inline-block;"></div>'
   }
   let taxes = _tariff.taxes || { mode: 'ttc' }
-  html += '<div style="margin-bottom:6px;">{{Prix saisis}} <select class="form-control input-sm electrackTaxMode" style="width:auto;display:inline-block;">'
-  html += '<option value="ttc"' + (taxes.mode != 'ht' ? ' selected' : '') + '>{{TTC : taxes comprises (grille tarifaire du fournisseur)}}</option>'
-  html += '<option value="ht"' + (taxes.mode == 'ht' ? ' selected' : '') + '>{{HT : hors taxes (détail de la facture)}}</option></select></div>'
-  html += '<div class="electrackTaxes" style="margin-bottom:6px;' + (taxes.mode == 'ht' ? '' : 'display:none;') + '">'
-  html += '{{Accise}} ' + electrackPriceInput('electrackTaxExcise', taxes.excise, '{{auto}}', 'title="{{Vide = barème national (ménages), appliqué à sa date : 0,03062 €/kWh depuis le 01/08/2026.}}"') + ' €/kWh'
-  html += ' &nbsp; {{CTA}} ' + electrackPriceInput('electrackTaxCta', taxes.cta, '0', 'title="{{Contribution tarifaire d\'acheminement : montant de la facture divisé par le nombre de mois facturés.}}"') + ' €/{{mois}}'
-  html += ' &nbsp; {{TVA}} ' + electrackPriceInput('electrackTaxVat', taxes.vat, '{{auto}}', 'title="{{Vide = taux national : 20 % (5,5 % sur l\'abonnement et la CTA avant le 01/08/2025).}}"') + ' %'
-  html += '</div>'
+  // Contrat : TTC ou HT se choisit une fois pour tout le contrat (au-dessus des prix).
+  html += '<div style="margin-bottom:6px;' + (collapsible ? 'display:none;' : '') + '">{{Prix}} <select class="form-control input-sm electrackTaxMode" style="width:auto;display:inline-block;">'
+  html += '<option value="ttc"' + (taxes.mode != 'ht' ? ' selected' : '') + '>{{taxes comprises (TTC)}}</option>'
+  html += '<option value="ht"' + (taxes.mode == 'ht' ? ' selected' : '') + '>{{hors taxes (HT), comme sur le détail de la facture}}</option></select></div>'
   html += '<div style="margin-bottom:6px;">{{Abonnement}} ' + electrackPriceInput('electrackTariffSubscription', _tariff.subscription, 'ex. 15,65') + ' €/{{mois}}'
-  html += ' &nbsp; {{Revente du kWh injecté}} ' + electrackPriceInput('electrackTariffResale', _tariff.resale, '0') + ' €/kWh</div>'
+  html += '<span class="electrackResale"> &nbsp; {{Revente du kWh que je renvoie au réseau}} ' + electrackPriceInput('electrackTariffResale', _tariff.resale, '0') + ' €/kWh</span></div>'
+  html += '<div class="electrackTaxes" style="margin-bottom:6px;' + (taxes.mode == 'ht' ? '' : 'display:none;') + '">'
+  html += '{{CTA}} ' + electrackPriceInput('electrackTaxCta', taxes.cta, '0', 'title="{{Contribution tarifaire d\'acheminement : son montant sur la facture divisé par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03).}}"') + ' €/{{mois}} <sup><i class="fas fa-question-circle tooltips" title="{{Contribution tarifaire d\'acheminement : son montant sur la facture divisé par le nombre de mois facturés (ex. 18,26 € sur 9 mois = 2,03).}}"></i></sup>'
+  html += '<span class="electrackAdvanced"> &nbsp; {{Accise}} ' + electrackPriceInput('electrackTaxExcise', taxes.excise, '{{auto}}', 'title="{{Vide = barème national (ménages), appliqué à sa date.}}"') + ' €/kWh'
+  html += ' &nbsp; {{TVA}} ' + electrackPriceInput('electrackTaxVat', taxes.vat, '{{auto}}', 'title="{{Vide = taux national : 20 % (5,5 % sur l\'abonnement et la CTA avant le 01/08/2025).}}"') + ' %</span>'
+  html += '</div>'
   if (kind == 'tempo') {
     let tempo = _tariff.tempo || {}
     html += '<div>{{Heures creuses}} <input class="form-control input-sm electrackPeriodWindows electrackTempoWindows" value="' + electrack.escape(((_tariff.periods || [])[0] || {}).windows || '22:00-06:00') + '" style="width:170px;display:inline-block;"></div>'
@@ -848,7 +955,7 @@ function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
     }
     html += '</table>'
   } else {
-    let label = (kind == 'base') ? '{{Prix du kWh}}' : '{{Prix du kWh en dehors des plages (heures pleines)}}'
+    let label = (kind == 'base') ? '{{Prix du kWh}}' : '{{Prix du kWh en heures pleines}}'
     html += '<div style="margin-bottom:6px;">' + label + ' ' + electrackPriceInput('electrackTariffDefault', _tariff.default_price, 'ex. 0,2016') + ' €/kWh</div>'
     if (kind != 'base') {
       html += '<div class="electrackPeriods">'
@@ -862,7 +969,7 @@ function electrackAddTariffCard(_tariff, _prepend, _kind, _container, _offer) {
   if (_offer) {
     html += '<a class="btn btn-success btn-sm bt_electrackSaveOffer"><i class="fas fa-check"></i> {{Enregistrer l\'offre}}</a> <a class="btn btn-default btn-sm bt_electrackCancelOffer">{{Annuler}}</a>'
   }
-  html += '</div></div>'
+  html += '</div></div></div>'
   let container = _container || document.getElementById('div_electrackTariffs')
   container.insertAdjacentHTML(_prepend ? 'afterbegin' : 'beforeend', html)
 }
@@ -905,6 +1012,8 @@ document.getElementById('div_electrackTariffs').addEventListener('click', functi
   let target
   if (target = event.target.closest('.bt_electrackRemoveTariff')) {
     target.closest('.electrackTariff').remove()
+    electrack.contractDirty = true
+    jeeFrontEnd.modifyWithoutSave = true
   } else if (target = event.target.closest('.bt_electrackAddPeriod')) {
     target.closest('.electrackTariff').querySelector('.electrackPeriods').insertAdjacentHTML('beforeend', electrackPeriodRow({ name: 'HC', windows: '', price: '' }, 'custom'))
   } else if (target = event.target.closest('.bt_electrackRemovePeriod')) {
@@ -912,19 +1021,31 @@ document.getElementById('div_electrackTariffs').addEventListener('click', functi
   }
 })
 
-document.getElementById('bt_electrackSaveContract').addEventListener('click', function() {
+/* Contrat saisi dans l'onglet ; enregistré avec le bouton Sauvegarder du compteur. */
+function electrackContractFromForm() {
+  let source = document.getElementById('sel_electrackTempoSource').value
   let contract = {
     kind: document.getElementById('sel_electrackContractKind').value,
     kva: document.getElementById('in_electrackKva').value,
-    tempo_cmd_id: document.getElementById('in_electrackTempoCmd').value,
+    tempo_cmd_id: (source == 'cmd') ? document.getElementById('in_electrackTempoCmd').value : '',
     tariffs: []
   }
-  document.querySelectorAll('#div_electrackTariffs .electrackTariff').forEach(card => contract.tariffs.push(electrackReadTariff(card)))
+  let mode = document.getElementById('sel_electrackTaxMode').value
+  document.querySelectorAll('#div_electrackTariffs .electrackTariff').forEach(function(card) {
+    card.querySelector('.electrackTaxMode').value = mode
+    contract.tariffs.push(electrackReadTariff(card))
+  })
+  return contract
+}
+
+function electrackSaveContractNow() {
+  if (!electrack.contractDirty) return
+  let contract = electrackContractFromForm()
   if (contract.kind != '' && contract.tariffs.length == 0) {
-    jeedomUtils.showAlert({ message: '{{Ajoutez au moins une version de tarif.}}', level: 'warning' })
+    jeedomUtils.showAlert({ message: '{{Contrat non enregistré : ajoutez vos prix.}}', level: 'warning' })
     return
   }
-  // Deux versions aux prix identiques : souvent une date oubliée après « Ajouter une version ».
+  // Deux versions aux prix identiques : souvent une date mal saisie.
   let signatures = {}
   let duplicate = null
   contract.tariffs.forEach(function(tariff) {
@@ -934,24 +1055,25 @@ document.getElementById('bt_electrackSaveContract').addEventListener('click', fu
     if (signatures[key]) duplicate = [signatures[key], tariff.start_date]
     signatures[key] = tariff.start_date
   })
-  if (duplicate) {
-    jeeDialog.confirm('{{Les versions du}} ' + duplicate[0] + ' {{et du}} ' + duplicate[1] + ' {{ont exactement les mêmes prix. Vérifiez les prix et les dates. Enregistrer quand même ?}}', function(result) {
-      if (result) electrackSaveContract(contract)
-    })
-    return
-  }
-  electrackSaveContract(contract)
-})
-
-function electrackSaveContract(contract) {
   electrack.ajax('saveContract', { eqLogic_id: electrack.eqLogicId(), contract: JSON.stringify(contract) }, function(result) {
+    electrack.contractDirty = false
     let message = '{{Contrat enregistré.}}'
     if (result.recalcFrom) {
-      message += ' {{Les coûts sont recalculés depuis le}} ' + result.recalcFrom + '.'
+      message += ' {{Les coûts sont recalculés depuis le}} ' + electrackWizardDate(result.recalcFrom) + '.'
     }
-    jeedomUtils.showAlert({ message: message, level: 'success' })
-    electrackLoadContract()
-  })
+    if (duplicate) {
+      jeedomUtils.showAlert({ message: '{{Attention : les prix du}} ' + electrackWizardDate(duplicate[0]) + ' {{et du}} ' + electrackWizardDate(duplicate[1]) + ' {{sont identiques. Vérifiez les dates.}}', level: 'warning' })
+    } else {
+      jeedomUtils.showAlert({ message: message, level: 'success' })
+    }
+  }, false)
+  // Couleur Tempo en ligne : suit le choix « la couleur vient d'internet ».
+  if (contract.kind == 'tempo') {
+    let online = document.getElementById('sel_electrackTempoSource').value == 'online'
+    if (online != ((electrack.contractInfo || {}).tempoOnline || {}).enabled) {
+      electrack.ajax('setTempoOnline', { enabled: online ? 1 : 0 }, null, false)
+    }
+  }
 }
 
 function electrackRenderTempoDays(_days) {
@@ -1110,20 +1232,13 @@ document.addEventListener('change', function(event) {
   }
 })
 
-/* Couleur Tempo en ligne */
+/* Couleur Tempo en ligne : état affiché sous le choix « d'internet » */
 function electrackRenderTempoOnline(_status) {
-  document.getElementById('cb_electrackTempoOnline').checked = _status.enabled
-  let text = ''
+  let text = '{{La couleur du jour et du lendemain sera relevée chaque heure, et les couleurs passées récupérées à l\'enregistrement.}}'
   if (_status.enabled) {
     text = _status.known + ' {{jours connus}}'
-    if (_status.backfillRemaining > 0) text += ', {{récupération de l\'historique en cours}} (' + _status.backfillRemaining + ' {{saison(s) restante(s)}})'
+    if (_status.backfillRemaining > 0) text += ', {{récupération des couleurs passées en cours}}'
     if (_status.lastFetch) text += ', {{dernière mise à jour le}} ' + _status.lastFetch
   }
   document.getElementById('span_electrackTempoOnline').textContent = text
 }
-
-document.getElementById('cb_electrackTempoOnline').addEventListener('change', function() {
-  electrack.ajax('setTempoOnline', { enabled: this.checked ? 1 : 0 }, function() {
-    electrackLoadContract()
-  })
-})

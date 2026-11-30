@@ -257,17 +257,18 @@ $eqLogics = eqLogic::byType($plugin->getId());
 			<!-- Onglet contrat -->
 			<div role="tabpanel" class="tab-pane" id="contracttab">
 				<div id="div_electrackRecalc" class="alert alert-info" style="display:none;margin-top:10px;"></div>
-				<form class="form-horizontal" style="margin-top:10px;">
+				<div id="div_electrackContractSummary" style="margin-top:10px;"></div>
+				<form class="form-horizontal" style="margin-top:10px;" onsubmit="return false;">
 					<fieldset>
 						<div class="form-group">
 							<label class="col-sm-3 control-label">{{Type de contrat}}</label>
 							<div class="col-sm-4">
 								<select class="form-control" id="sel_electrackContractKind">
-									<option value="">{{Aucun contrat (pas de calcul de coût)}}</option>
+									<option value="">{{Pas de contrat (pas de calcul de coût)}}</option>
 									<option value="base">{{Base : un seul prix}}</option>
 									<option value="hphc">{{Heures pleines / heures creuses}}</option>
 									<option value="tempo">{{Tempo}}</option>
-									<option value="custom">{{Personnalisé (plusieurs plages, week-end…)}}</option>
+									<option value="custom" class="electrackAdvanced">{{Personnalisé (plusieurs plages, week-end…)}}</option>
 								</select>
 							</div>
 						</div>
@@ -277,53 +278,73 @@ $eqLogics = eqLogic::byType($plugin->getId());
 							</label>
 							<div class="col-sm-2"><input class="form-control" id="in_electrackKva" placeholder="9"></div>
 						</div>
+						<div class="form-group electrackContractField">
+							<label class="col-sm-3 control-label">{{Mes prix sont}}</label>
+							<div class="col-sm-6">
+								<select class="form-control" id="sel_electrackTaxMode">
+									<option value="ttc">{{Taxes comprises (TTC), comme sur la grille tarifaire du fournisseur}}</option>
+									<option value="ht">{{Hors taxes (HT), comme sur le détail de ma facture}}</option>
+								</select>
+								<span class="help-block electrackTaxHelp">{{Hors taxes : le plugin ajoute l'accise et la TVA tout seul. Seule la CTA est à recopier de la facture.}}</span>
+							</div>
+						</div>
 						<div class="form-group electrackContractTempo">
-							<label class="col-sm-3 control-label">{{Couleur du jour Tempo}}
-								<sup><i class="fas fa-question-circle tooltips" title="{{Commande Jeedom qui donne la couleur du jour (téléinfo du Linky, autre plugin). Relevée chaque heure.}}"></i></sup>
-							</label>
-							<div class="col-sm-4">
-								<div class="input-group">
-									<input class="form-control roundedLeft" id="in_electrackTempoCmd" placeholder="{{Aucune}}">
-									<span class="input-group-btn"><a class="btn btn-default roundedRight" id="bt_electrackTempoCmd"><i class="fas fa-list-alt"></i></a></span>
+							<label class="col-sm-3 control-label">{{La couleur du jour vient}}</label>
+							<div class="col-sm-6">
+								<select class="form-control" id="sel_electrackTempoSource">
+									<option value="cmd">{{d'un appareil Jeedom (téléinfo du compteur, autre plugin)}}</option>
+									<option value="online">{{d'internet (service gratuit, aucune donnée envoyée)}}</option>
+									<option value="manual">{{je la saisis moi-même}}</option>
+								</select>
+								<div class="electrackTempoCmd" style="margin-top:5px;">
+									<div class="input-group">
+										<input class="form-control roundedLeft" id="in_electrackTempoCmd" placeholder="{{Choisissez la commande qui donne la couleur}}">
+										<span class="input-group-btn"><a class="btn btn-default roundedRight" id="bt_electrackTempoCmd"><i class="fas fa-list-alt"></i></a></span>
+									</div>
+									<span class="help-block" id="span_electrackTempoCandidates"></span>
 								</div>
+								<span class="help-block" id="span_electrackTempoOnline"></span>
 							</div>
 						</div>
 					</fieldset>
 				</form>
 				<div class="electrackContractField">
-					<legend><i class="fas fa-history"></i> {{Tarifs}}
-						<sup><i class="fas fa-question-circle tooltips" title="{{Quand les prix changent, ajoutez une version avec sa date d'effet plutôt que de modifier l'ancienne : l'historique reste juste. Une version ajoutée après coup recalcule les coûts depuis sa date.}}"></i></sup>
+					<legend><i class="fas fa-history"></i> {{Mes prix}}
+						<sup><i class="fas fa-question-circle tooltips" title="{{Quand les prix changent, ajoutez-les avec leur date plutôt que de modifier les anciens : chaque kWh reste compté au prix de son époque.}}"></i></sup>
 					</legend>
 					<div id="div_electrackTariffs"></div>
-					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff" style="margin-bottom:10px;"><i class="fas fa-plus-circle"></i> {{Ajouter une version (changement de prix)}}</a><br>
-					<a class="btn btn-success" id="bt_electrackSaveContract"><i class="fas fa-check-circle"></i> {{Enregistrer le contrat}}</a>
-				</div>
-				<div class="electrackContractField" style="margin-top:15px;">
-					<legend><i class="fas fa-balance-scale"></i> {{Comparer avec d'autres offres}}
-						<sup><i class="fas fa-question-circle tooltips" title="{{Le plugin rejoue votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre, et indique la moins chère pour votre profil. Saisissez les offres à partir de leur grille tarifaire : le plugin ne tient pas de catalogue.}}"></i></sup>
-					</legend>
-					<div id="div_electrackOffers"></div>
-					<div style="margin:8px 0;">
-						<select class="form-control input-sm" id="sel_electrackOfferKind" style="width:220px;display:inline-block;">
-							<option value="base">{{Base}}</option>
-							<option value="hphc">{{Heures pleines / creuses}}</option>
-							<option value="tempo">{{Tempo}}</option>
-							<option value="custom">{{Personnalisée}}</option>
-						</select>
-						<a class="btn btn-default btn-sm" id="bt_electrackAddOffer"><i class="fas fa-plus-circle"></i> {{Ajouter une offre}}</a>
-						<a class="btn btn-primary btn-sm" id="bt_electrackCompare"><i class="fas fa-balance-scale"></i> {{Comparer}}</a>
+					<div id="div_electrackNewVersion" style="display:none;margin:8px 0;" class="form-inline">
+						<label>{{À partir de quelle date ?}}</label>
+						<input type="date" class="form-control input-sm" id="in_electrackNewVersionDate">
+						<a class="btn btn-primary btn-sm" id="bt_electrackNewVersionOk">{{Continuer}}</a>
+						<a class="btn btn-default btn-sm" id="bt_electrackNewVersionCancel">{{Annuler}}</a>
+						<span class="help-block" style="display:inline;margin-left:8px;">{{La date d'effet figure sur la facture ou le courrier du fournisseur.}}</span>
 					</div>
-					<div id="div_electrackOfferForm"></div>
-					<div id="div_electrackCompare"></div>
+					<a class="btn btn-default btn-sm" id="bt_electrackAddTariff"><i class="fas fa-plus-circle"></i> {{Mes prix ont changé}}</a>
+					<span class="help-block" style="display:inline;margin-left:10px;">{{Pensez à sauvegarder (bouton vert en haut).}}</span>
 				</div>
 				<div class="electrackContractTempo" style="margin-top:15px;">
-					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo enregistrées}}</legend>
-					<div class="checkbox">
-						<label><input type="checkbox" id="cb_electrackTempoOnline"> {{Récupérer la couleur sur internet}}</label>
-						<sup><i class="fas fa-question-circle tooltips" title="{{Utile si aucune commande Jeedom ne donne la couleur. Le plugin interroge chaque heure le service gratuit api-couleur-tempo.fr (couleur du jour et du lendemain) et, à l'activation, récupère les couleurs passées pour chiffrer l'historique. Aucune donnée n'est envoyée. Une couleur lue dans une commande Jeedom ou saisie à la main reste prioritaire.}}"></i></sup>
-						<span id="span_electrackTempoOnline" class="text-muted" style="margin-left:10px;"></span>
-					</div>
+					<legend><i class="fas fa-palette"></i> {{Couleurs Tempo}}</legend>
 					<div id="div_electrackTempoDays"></div>
+				</div>
+				<div class="electrackContractField" style="margin-top:15px;">
+					<legend class="cursor" id="bt_electrackToggleCompare"><i class="fas fa-balance-scale"></i> {{Comparer avec d'autres offres}} <i class="fas fa-chevron-down" style="font-size:0.8em;"></i></legend>
+					<div id="div_electrackComparator" style="display:none;">
+						<p class="text-muted">{{Le plugin rejoue votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre, et indique la moins chère pour vous. Saisissez les offres à partir de leur grille tarifaire.}}</p>
+						<div id="div_electrackOffers"></div>
+						<div style="margin:8px 0;">
+							<select class="form-control input-sm" id="sel_electrackOfferKind" style="width:220px;display:inline-block;">
+								<option value="base">{{Base}}</option>
+								<option value="hphc">{{Heures pleines / creuses}}</option>
+								<option value="tempo">{{Tempo}}</option>
+								<option value="custom" class="electrackAdvanced">{{Personnalisée}}</option>
+							</select>
+							<a class="btn btn-default btn-sm" id="bt_electrackAddOffer"><i class="fas fa-plus-circle"></i> {{Ajouter une offre}}</a>
+							<a class="btn btn-primary btn-sm" id="bt_electrackCompare"><i class="fas fa-balance-scale"></i> {{Comparer}}</a>
+						</div>
+						<div id="div_electrackOfferForm"></div>
+						<div id="div_electrackCompare"></div>
+					</div>
 				</div>
 			</div><!-- /.tabpanel #contracttab-->
 

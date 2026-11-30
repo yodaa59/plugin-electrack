@@ -108,7 +108,7 @@ class electrackWizard {
 	public static function tempoCandidates() {
 		$result = array();
 		$rows = DB::Prepare('SELECT c.id FROM cmd c JOIN eqLogic e ON e.id=c.eqLogic_id
-			WHERE c.type="info" AND c.subType="string" AND e.isEnable=1
+			WHERE c.type="info" AND c.subType="string" AND e.isEnable=1 AND e.eqType_name<>"electrack"
 			AND (LOWER(c.name) REGEXP "tempo|couleur|ptec|tarif" OR LOWER(IFNULL(c.logicalId, "")) REGEXP "tempo|couleur|ptec|tarif")', array(), DB::FETCH_TYPE_ALL);
 		foreach ($rows as $row) {
 			$cmd = cmd::byId($row['id']);

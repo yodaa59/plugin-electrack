@@ -139,6 +139,9 @@ try {
             'tempo' => DB::Prepare('SELECT day, color, origin FROM electrack_tempo WHERE day >= :from ORDER BY day DESC', array('from' => date('Y-m-d', strtotime('-14 days'))), DB::FETCH_TYPE_ALL),
             'recalc' => (is_array($recalc) && isset($recalc[$eqLogic_id])) ? $recalc[$eqLogic_id] : null,
             'tempoOnline' => electrackTempo::status(),
+            'tempoCmds' => electrackWizard::tempoCandidates(),
+            'features' => electrackLevel::meterFeatures($meter),
+            'now' => electrackContract::currentSummary($eqLogic_id),
         ));
     }
 
