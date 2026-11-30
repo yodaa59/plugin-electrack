@@ -49,6 +49,20 @@ Les appareils branchés derrière un autre sont décalés en dessous de lui.
 Le nom du compteur, son objet parent et son activation sont dans l'onglet **Équipement**, comme pour
 tout équipement Jeedom.
 
+**Réglages à vérifier** : le plugin examine les mesures et signale en haut de l'onglet (et une fois
+dans le centre de messages de Jeedom) deux erreurs fréquentes :
+
+- **une mesure à l'envers** : une consommation ou une production presque toujours négative sur les
+  dernières 48 heures (pince montée à l'envers, par exemple). Elle serait comptée à zéro.
+  **Corriger le signe** coche « Valeurs à l'envers » et recalcule l'énergie des mesures encore
+  conservées (7 jours par défaut), dans les 5 minutes ;
+- **un appareil branché sur un circuit déjà mesuré** : sur les 14 derniers jours, sa consommation ne
+  dépasse jamais celle du circuit, et le circuit augmente quand l'appareil s'allume. Sans réglage, il
+  serait compté deux fois dans les totaux par pièce, type ou catégorie. **Le brancher dessus** règle
+  « Branché sur ».
+
+Rien n'est modifié sans votre accord. **Ce n'est pas le cas** écarte la suggestion pour de bon.
+
 ### Options avancées
 
 Pour garder les écrans simples, certains réglages n'apparaissent que si **Afficher les options

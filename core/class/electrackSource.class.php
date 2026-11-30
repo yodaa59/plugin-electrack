@@ -97,7 +97,12 @@ class electrackSource {
 					$source->{'set' . ucfirst($field)}(trim(str_replace('#', '', cmd::humanReadableToCmd(trim((string) $data[$field])))));
 				}
 			}
+			// Une inversion demandée et pas encore faite garde sa valeur (voir electrackHints).
+			$pending = electrackHints::pendingInverts();
 			foreach (array('invert', 'isEnable') as $field) {
+				if ($field == 'invert' && $source->getId() != '' && isset($pending[$source->getId()])) {
+					continue;
+				}
 				if (isset($data[$field])) {
 					$source->{'set' . ucfirst($field)}(($data[$field] == 1) ? 1 : 0);
 				}

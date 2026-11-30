@@ -25,6 +25,7 @@ require_once __DIR__ . '/electrackHistory.class.php';
 require_once __DIR__ . '/electrackComparator.class.php';
 require_once __DIR__ . '/electrackWizard.class.php';
 require_once __DIR__ . '/electrackTempo.class.php';
+require_once __DIR__ . '/electrackHints.class.php';
 
 /**
  * Équipement electrack = compteur général.
@@ -283,6 +284,9 @@ class electrack extends eqLogic {
 		config::remove('tempoOnline', __CLASS__);
 		config::remove('tempoBackfill', __CLASS__);
 		config::remove('tempoLastFetch', __CLASS__);
+		foreach (array('hintsDismissed', 'hintsNotified', 'invertPending') as $key) {
+			config::remove($key, __CLASS__);
+		}
 	}
 
 	/*     * ***********************Collecte*************************** */
@@ -394,6 +398,12 @@ class electrack extends eqLogic {
 	public static function cron5() {
 		try {
 			self::ensureSchema();
+			// Inversions demandées : avant l'enregistrement des nouvelles mesures.
+			electrackHints::applyPending();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de l\'inversion d\'une mesure :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
 			self::flush();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de l\'enregistrement des mesures :', __FILE__) . ' ' . $e->getMessage());
@@ -448,6 +458,11 @@ class electrack extends eqLogic {
 			electrackEnergy::purge();
 		} catch (Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la purge :', __FILE__) . ' ' . $e->getMessage());
+		}
+		try {
+			electrackHints::notify();
+		} catch (Throwable $e) {
+			log::add(__CLASS__, 'error', __('Erreur lors de la recherche de réglages à corriger :', __FILE__) . ' ' . $e->getMessage());
 		}
 	}
 

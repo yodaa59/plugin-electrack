@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Réglages à vérifier détectés sur les mesures : mesure à l'envers (correction du passé comprise), appareil branché sur un circuit déjà mesuré
 - Groupes créés depuis l'accueil : plusieurs appareils de tous les compteurs additionnés dans un équipement
 - Mon contrat : sous-onglets Mes prix et Comparatif ; prix les plus récents en premier
 - Écrans simplifiés : Mes appareils (valeurs en direct), Mon contrat (résumé, prix datés pas à pas), Suivi ; options avancées à activer dans la configuration

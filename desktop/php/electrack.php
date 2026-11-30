@@ -252,6 +252,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
 				<div class="alert alert-info electrackIsLevel" style="display:none;margin-top:10px;">{{Cet équipement suit une pièce, un groupe, un type ou une catégorie. Ses valeurs sont calculées à partir des sources des compteurs : il n'a pas de source propre. Voir la page d'accueil du plugin, partie Répartition.}}</div>
 				<div class="alert alert-info electrackNeedSave" style="display:none;margin-top:10px;">{{Sauvegardez d'abord le compteur pour pouvoir lui ajouter des sources.}}</div>
 				<div class="electrackSources">
+					<div id="div_electrackHints" style="margin-top:10px;"></div>
 					<div style="margin:10px 0;">
 						<a class="btn btn-primary btn-sm" id="bt_electrackDiscover"><i class="fas fa-plus-circle"></i> {{Ajouter des appareils}}</a>
 						<a class="btn btn-default btn-sm electrackAdvanced" id="bt_electrackAddSource"><i class="fas fa-pen"></i> {{Ajouter une mesure à la main}}</a>

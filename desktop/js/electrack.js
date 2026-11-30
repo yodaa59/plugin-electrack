@@ -210,9 +210,56 @@ function electrackLoadSources() {
     document.querySelector('#table_electrackSources tbody').innerHTML = ''
     result.sources.forEach(source => electrackAddSourceRow(source))
     electrackSortSources()
+    electrackApplyPendingInverts(result.invertPending)
+    electrackRenderHints(result.hints)
     jeeFrontEnd.modifyWithoutSave = false
   })
 }
+
+/* Inversion acceptée, pas encore faite (prochain passage, 5 minutes) : case fixée. */
+function electrackApplyPendingInverts(_pending) {
+  for (const id in (_pending || {})) {
+    let tr = Array.from(document.querySelectorAll('#table_electrackSources tr.electrackSource')).find(t => t.querySelector('.sourceAttr[data-l1key="id"]').value == id)
+    if (!tr) continue
+    let box = tr.querySelector('.sourceAttr[data-l1key="invert"]')
+    box.checked = (_pending[id] == 1)
+    box.disabled = true
+    box.closest('label').title = '{{Correction en cours : elle sera faite dans les 5 minutes.}}'
+  }
+}
+
+/* Réglages à vérifier, détectés sur les mesures */
+function electrackRenderHints(_hints) {
+  let div = document.getElementById('div_electrackHints')
+  div.innerHTML = ''
+  ;(_hints || []).forEach(function(hint) {
+    let action = (hint.type == 'invert') ? '{{Corriger le signe}}' : '{{Le brancher dessus}}'
+    div.insertAdjacentHTML('beforeend', '<div class="alert alert-warning" style="margin-bottom:6px;" data-key="' + electrack.escape(hint.key) + '">'
+      + '<i class="fas fa-lightbulb"></i> ' + electrack.escape(hint.text)
+      + ' <a class="btn btn-xs btn-success bt_electrackHintApply" style="margin-left:6px;">' + action + '</a>'
+      + ' <a class="btn btn-xs btn-default bt_electrackHintDismiss">{{Ce n\'est pas le cas}}</a></div>')
+  })
+}
+
+document.getElementById('div_electrackHints').addEventListener('click', function(event) {
+  let button = event.target.closest('.bt_electrackHintApply, .bt_electrackHintDismiss')
+  if (!button) return
+  let key = button.closest('.alert').getAttribute('data-key')
+  if (button.classList.contains('bt_electrackHintDismiss')) {
+    electrack.ajax('dismissHint', { key: key }, () => button.closest('.alert').remove())
+    return
+  }
+  if (jeeFrontEnd.modifyWithoutSave) {
+    jeedomUtils.showAlert({ message: '{{Sauvegardez d\'abord vos modifications en cours.}}', level: 'warning' })
+    return
+  }
+  electrack.ajax('applyHint', { eqLogic_id: electrack.eqLogicId(), key: key }, function(result) {
+    jeedomUtils.showAlert({ message: (result.type == 'invert')
+      ? '{{C\'est noté : le signe sera corrigé dans les 5 minutes, et l\'énergie des derniers jours recalculée.}}'
+      : '{{C\'est fait : l\'appareil est maintenant branché sur ce circuit.}}', level: 'success' })
+    electrackLoadSources()
+  })
+})
 
 /* Appareils de consommation proposés comme « branché sur » */
 function electrackParentOptions(_self_id) {

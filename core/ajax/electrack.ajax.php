@@ -35,7 +35,7 @@ try {
     if ($eqLogic_id !== '' && (!is_object($meter) || $meter->getEqType_name() != 'electrack')) {
         throw new Exception(__('Compteur général introuvable', __FILE__));
     }
-    if (in_array(init('action'), array('saveSources', 'getSources', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare')) && is_object($meter) && $meter->isLevel()) {
+    if (in_array(init('action'), array('saveSources', 'getSources', 'applyHint', 'tree', 'getContract', 'saveContract', 'getOffers', 'saveOffer', 'removeOffer', 'compare')) && is_object($meter) && $meter->isLevel()) {
         throw new Exception(__('Cet équipement suit un niveau, pas un compteur', __FILE__));
     }
 
@@ -58,7 +58,21 @@ try {
             }
             $return[] = $item;
         }
-        ajax::success(array('sources' => $return, 'roles' => electrackSource::ROLES, 'taxonomy' => electrackLevel::taxonomy()));
+        $pending = config::byKey('invertPending', 'electrack', array());
+        ajax::success(array('sources' => $return, 'roles' => electrackSource::ROLES, 'taxonomy' => electrackLevel::taxonomy(),
+            'hints' => electrackHints::forMeter($eqLogic_id), 'invertPending' => is_array($pending) ? $pending : array()));
+    }
+
+    if (init('action') == 'applyHint') {
+        if (!is_object($meter)) {
+            throw new Exception(__('Compteur général introuvable', __FILE__));
+        }
+        ajax::success(electrackHints::apply($eqLogic_id, init('key')));
+    }
+
+    if (init('action') == 'dismissHint') {
+        electrackHints::dismiss(init('key'));
+        ajax::success();
     }
 
     if (init('action') == 'saveSources') {
