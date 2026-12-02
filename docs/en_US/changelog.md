@@ -2,6 +2,7 @@
 
 # Version 0.1 (in development)
 
+- Screenshots in the documentation; translated widget, « current » prices fixed, weather-corrected heating without the water heater nor summer months, numbers in the language format, indexes shown in kWh, readable white Tempo days
 - Presentation page (README), quick start and frequently asked questions in the documentation
 - Comparator: days without measurement flagged; cost projection including the rest of the current day
 - English translation of the screens and documentation

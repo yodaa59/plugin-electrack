@@ -32,6 +32,8 @@ matériel particulier, ni d'activer l'historique Jeedom sur vos commandes.
 
 ### Première configuration : l'assistant
 
+![Assistant](../images/electrack_assistant.png)
+
 Dans **Plugins → Énergie → Electrack**, cliquez sur **Ajouter un compteur** : un assistant
 vous guide en trois étapes :
 
@@ -48,6 +50,8 @@ Le compteur est utilisable dès la fin de l'assistant ; les premiers chiffres ap
 10 minutes.
 
 ### Mes appareils
+
+![Mes appareils](../images/electrack_mes-appareils.png)
 
 L'onglet **Mes appareils** d'un compteur liste ce qui est mesuré, avec la valeur **en ce moment** et
 l'heure de la dernière valeur reçue (un triangle orange signale un appareil qui n'envoie plus rien).
@@ -110,6 +114,8 @@ Dans la configuration du plugin :
 
 ## Mon contrat
 
+![Mon contrat](../images/electrack_mon-contrat.png)
+
 L'onglet **Mon contrat** d'un compteur décrit votre offre d'électricité, pour chiffrer la
 consommation en euros. En haut, un résumé indique le prix du kWh et l'abonnement d'aujourd'hui, taxes
 comprises. Dessous, deux sous-onglets : **Mes prix** et **Comparatif**. Choisissez un modèle : le plugin pré-remplit sa structure, vous n'avez qu'à recopier les
@@ -162,6 +168,8 @@ une production solaire). Le coût du compteur comprend l'abonnement, au prorata 
 
 ### Comparer avec d'autres offres
 
+![Comparatif](../images/electrack_comparatif.png)
+
 Dans le sous-onglet **Comparatif** de **Mon contrat**, saisissez les offres qui vous intéressent à partir de leur grille
 tarifaire (le plugin ne tient pas de catalogue), puis cliquez sur **Comparer**. Le plugin rejoue
 votre consommation réelle des 12 derniers mois, demi-heure par demi-heure, avec chaque offre et avec
@@ -178,6 +186,8 @@ offres restent valables.
 L'onglet **Suivi** regroupe l'énergie du compteur et l'état des mesures.
 
 ### Énergie
+
+![Suivi](../images/electrack_suivi.png)
 
 L'onglet **Suivi** d'un compteur montre, pour aujourd'hui, hier, les 7 derniers jours, ce mois ou
 le mois dernier :
@@ -265,6 +275,8 @@ toutes les 5 minutes.
 
 ## Panel d'analyse
 
+![Panel](../images/electrack_panel.png)
+
 Le panel (menu **Accueil → Electrack**) affiche, pour chaque compteur et pour un jour, une
 semaine, un mois ou une année (flèches pour naviguer) :
 
@@ -284,6 +296,8 @@ semaine, un mois ou une année (flèches pour naviguer) :
     dans l'onglet Équipement du compteur ; le plugin la relève chaque heure.
 
 ## Widget
+
+![Widget](../images/electrack_dashboard.png)
 
 Sur le dashboard, un compteur affiche sa puissance actuelle, son énergie et son coût du jour, et un
 petit graphique de la consommation de la journée par demi-heure.

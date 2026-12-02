@@ -8,6 +8,8 @@ room, group, device type and category, and costed in euros.
 > Tariffs and taxes (Base, Peak/Off-peak, Tempo, excise, CTA, VAT) follow French electricity
 > contracts.
 
+> Screenshots show the French interface.
+
 ## Quick start
 
 1. **Plugins → Plugin management**: enable Electrack.
@@ -35,6 +37,8 @@ enable Jeedom history on your commands.
 
 ### First setup: the wizard
 
+![Wizard](../images/electrack_assistant.png)
+
 In **Plugins → Energy → Electrack**, click **Add a meter**: a wizard guides you through
 three steps:
 
@@ -50,6 +54,8 @@ statistics and the comparator can then be used right away. The meter can be used
 wizard ends; the first figures appear within 10 minutes.
 
 ### My devices
+
+![My devices](../images/electrack_mes-appareils.png)
 
 The **My devices** tab of a meter lists what is measured, with the value **right now** and the time
 of the last value received (an orange triangle flags a device that no longer sends anything). Devices
@@ -113,6 +119,8 @@ In the plugin configuration:
 
 ## My contract
 
+![My contract](../images/electrack_mon-contrat.png)
+
 The **My contract** tab of a meter describes your electricity offer, to cost the consumption in
 euros. At the top, a summary shows today's kWh price and subscription, taxes included. Below, two
 sub-tabs: **My prices** and **Comparison**. Choose a model: the plugin pre-fills its structure, you
@@ -163,6 +171,8 @@ covered by a solar production). The cost of the meter includes the subscription,
 
 ### Compare with other offers
 
+![Comparison](../images/electrack_comparatif.png)
+
 In the **Comparison** sub-tab of **My contract**, enter the offers you are interested in from their
 price list (the plugin keeps no catalog), then click **Compare**. The plugin replays your actual
 consumption of the last 12 months, half-hour by half-hour, with each offer and with your current
@@ -178,6 +188,8 @@ consumption is missing, amounts are a little low, but the differences between of
 The **Tracking** tab gathers the meter's energy and the measurement status.
 
 ### Energy
+
+![Tracking](../images/electrack_suivi.png)
 
 The **Tracking** tab of a meter shows, for today, yesterday, the last 7 days, this month or last
 month:
@@ -260,6 +272,8 @@ category, with its current power and its energy of the day, month and year. It a
 
 ## Analysis panel
 
+![Panel](../images/electrack_panel.png)
+
 The panel (menu **Home → Electrack**) shows, for each meter and for a day, a week, a month
 or a year (arrows to navigate):
 
@@ -279,6 +293,8 @@ or a year (arrows to navigate):
     it every hour.
 
 ## Widget
+
+![Widget](../images/electrack_dashboard.png)
 
 On the dashboard, a meter shows its current power, its energy and cost of the day, and a small chart
 of the day's consumption per half-hour.

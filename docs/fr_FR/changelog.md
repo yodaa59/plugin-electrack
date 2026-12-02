@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Captures d'écran dans la documentation ; widget traduit, prix « en vigueur » corrigé, chauffage corrigé de la météo sans le chauffe-eau ni les mois d'été, nombres au format de la langue, index affichés en kWh, jours Tempo blancs lisibles
 - Page de présentation (README), démarrage rapide et questions fréquentes dans la documentation
 - Comparateur : jours sans mesure signalés ; projection du coût avec la fin de la journée en cours
 - Traduction anglaise des écrans et de la documentation

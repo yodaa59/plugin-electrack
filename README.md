@@ -25,6 +25,18 @@ offre vous coûterait moins cher.
 - **Un assistant** vous guide en trois étapes, et l'historique déjà gardé par Jeedom peut être
   importé : les chiffres sont exploitables tout de suite.
 
+## Aperçu
+
+![Panel d'analyse : consommation du mois par appareil, indicateurs, production](docs/images/electrack_panel.png)
+
+| Mes appareils | Comparateur d'offres |
+| --- | --- |
+| ![Mes appareils](docs/images/electrack_mes-appareils.png) | ![Comparateur](docs/images/electrack_comparatif.png) |
+| **Suivi du jour** | **Widget** |
+| ![Suivi](docs/images/electrack_suivi.png) | ![Widget](docs/images/electrack_dashboard.png) |
+
+*Captures réalisées sur une maison de démonstration.*
+
 ## Fonctions
 
 - Puissance, énergie et coût par appareil, pièce, type, catégorie et groupe
@@ -85,6 +97,16 @@ Tariffs and taxes follow French electricity contracts (Base, Peak/Off-peak, Temp
   reporting.
 - **A wizard** guides you in three steps, and the history already kept by Jeedom can be imported:
   figures are usable right away.
+
+## Preview
+
+*Screenshots of the French interface, taken on a demonstration house.*
+
+![Analysis panel](docs/images/electrack_panel.png)
+
+| My devices | Offer comparator |
+| --- | --- |
+| ![My devices](docs/images/electrack_mes-appareils.png) | ![Comparator](docs/images/electrack_comparatif.png) |
 
 ## Features
 
