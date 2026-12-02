@@ -1319,6 +1319,9 @@ function electrackCompare() {
     if (!result.fullYear) {
       html += '<div class="alert alert-warning">{{Les données couvrent moins d\'un an : les montants annuels sont extrapolés à partir de}} ' + result.days + ' {{jours, sans tenir compte des saisons. À prendre avec prudence.}}</div>'
     }
+    if (result.missingDays >= 2) {
+      html += '<div class="alert alert-warning">' + result.missingDays + ' {{jours sans aucune mesure sur la période (panne, appareil muet) : la consommation de ces jours manque, les montants sont un peu bas. Les écarts entre offres restent valables.}}</div>'
+    }
     html += '<table class="table table-bordered table-condensed" style="max-width:900px;"><thead><tr><th>{{Offre}}</th><th>{{Sur la période}}</th><th>{{Par an}}</th><th>{{Écart avec le contrat actuel}}</th></tr></thead><tbody>'
     result.results.forEach(function(r, index) {
       let note = ''

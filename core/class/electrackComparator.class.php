@@ -169,6 +169,12 @@ class electrackComparator {
 		usort($results, function ($a, $b) {
 			return $a['yearly'] <=> $b['yearly'];
 		});
+		// Jours sans aucune mesure (panne, source muette) : l'extrapolation annuelle serait trop basse.
+		$covered = array();
+		foreach (array_keys($profile) as $ts) {
+			$covered[date('Y-m-d', $ts)] = true;
+		}
+		$missingDays = max(0, $days - count($covered));
 		$tempoDays = (int) DB::Prepare('SELECT COUNT(*) n FROM electrack_tempo WHERE day >= :from', array('from' => date('Y-m-d', $firstDay)), DB::FETCH_TYPE_ROW)['n'];
 		return array(
 			'from' => date('Y-m-d', $firstDay),
@@ -176,6 +182,7 @@ class electrackComparator {
 			'days' => $days,
 			'fullYear' => $days >= 365,
 			'energy' => round($energy / 1000, 1),
+			'missingDays' => $missingDays,
 			'tempoDays' => $tempoDays,
 			'results' => $results,
 			'duration' => round(microtime(true) - $start, 2),

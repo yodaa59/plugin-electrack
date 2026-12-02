@@ -307,6 +307,7 @@
         "du": "from",
         "au": "to",
         "Les données couvrent moins d\\'un an : les montants annuels sont extrapolés à partir de": "The data covers less than a year: annual amounts are extrapolated from",
+        "jours sans aucune mesure sur la période (panne, appareil muet) : la consommation de ces jours manque, les montants sont un peu bas. Les écarts entre offres restent valables.": "days with no measurement at all over the period (outage, silent device): the consumption of those days is missing, amounts are a little low. Differences between offers remain valid.",
         "jours, sans tenir compte des saisons. À prendre avec prudence.": "days, without accounting for seasons. Use with caution.",
         "Offre": "Offer",
         "Sur la période": "Over the period",

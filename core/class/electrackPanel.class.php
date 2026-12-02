@@ -364,8 +364,10 @@ class electrackPanel {
 				$daily = $recentCost / 14;
 				$month = self::treeCost(electrackEnergy::tree($_eqLogic, date('Y-m-01'), date('Y-m-d', strtotime('tomorrow'))));
 				$year = self::treeCost(electrackEnergy::tree($_eqLogic, date('Y-01-01'), date('Y-m-d', strtotime('tomorrow'))));
-				$daysLeftMonth = (int) date('t') - (int) date('j');
-				$daysLeftYear = (int) date('z', strtotime(date('Y-12-31'))) - (int) date('z');
+				// Fin de la journée en cours comprise (fraction restante, juste aux changements d'heure)
+				$todayLeft = (strtotime('tomorrow') - time()) / (strtotime('tomorrow') - strtotime('today'));
+				$daysLeftMonth = (int) date('t') - (int) date('j') + $todayLeft;
+				$daysLeftYear = (int) date('z', strtotime(date('Y-12-31'))) - (int) date('z') + $todayLeft;
 				$history = (int) DB::Prepare('SELECT DATEDIFF(CURDATE(), MIN(day)) n FROM electrack_day WHERE source_id IN (' . $in . ')', array(), DB::FETCH_TYPE_ROW)['n'];
 				$result['projection'] = array(
 					'month' => round($month + $daily * $daysLeftMonth, 2),
