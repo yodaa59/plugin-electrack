@@ -581,7 +581,7 @@
     "plugins/electrack/desktop/php/panel.php": {
         "401 - Accès non autorisé": "401 - Unauthorized access",
         "Compteurs": "Meters",
-        "Aucun compteur actif. Créez-en un dans Plugins → Énergie → Suivi électrique.": "No active meter. Create one in Plugins → Energy → Electricity tracking.",
+        "Aucun compteur actif. Créez-en un dans Plugins → Énergie → Electrack.": "No active meter. Create one in Plugins → Energy → Electrack.",
         "Jour": "Day",
         "Semaine": "Week",
         "Mois": "Month",

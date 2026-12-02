@@ -32,7 +32,7 @@ sendVarToJS('electrackPanel', array('eqLogic_id' => is_object($current) ? $curre
 	</div>
 	<div class="col-lg-10 col-md-9">
 		<?php if ($current === null) { ?>
-			<div class="alert alert-info">{{Aucun compteur actif. Créez-en un dans Plugins → Énergie → Suivi électrique.}}</div>
+			<div class="alert alert-info">{{Aucun compteur actif. Créez-en un dans Plugins → Énergie → Electrack.}}</div>
 		<?php } else { ?>
 			<div style="margin-bottom:10px;text-align:center;">
 				<div class="btn-group" id="div_electrackPeriodType">

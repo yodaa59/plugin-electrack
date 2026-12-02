@@ -1,4 +1,4 @@
-# Changelog plugin Suivi électrique
+# Changelog du plugin Electrack
 
 # Version 0.1 (en développement)
 

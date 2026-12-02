@@ -1,4 +1,4 @@
-# Electricity tracking plugin
+# Electrack plugin
 
 Tracks the electricity consumption and production of a Jeedom installation, broken down by meter,
 room, group, device type and category, and costed in euros.
@@ -21,7 +21,7 @@ enable Jeedom history on your commands.
 
 ### First setup: the wizard
 
-In **Plugins → Energy → Electricity tracking**, click **Add a meter**: a wizard guides you through
+In **Plugins → Energy → Electrack**, click **Add a meter**: a wizard guides you through
 three steps:
 
 1. **Your meter**: its name and the device measuring the whole house (usually the Linky teleinfo;
@@ -246,7 +246,7 @@ category, with its current power and its energy of the day, month and year. It a
 
 ## Analysis panel
 
-The panel (menu **Home → Electricity tracking**) shows, for each meter and for a day, a week, a month
+The panel (menu **Home → Electrack**) shows, for each meter and for a day, a week, a month
 or a year (arrows to navigate):
 
 - the consumption chart, per half-hour, per day or per month, split between the biggest consumers,

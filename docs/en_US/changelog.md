@@ -1,4 +1,4 @@
-# Electricity tracking plugin changelog
+# Electrack plugin changelog
 
 # Version 0.1 (in development)
 

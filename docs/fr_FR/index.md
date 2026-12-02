@@ -1,4 +1,4 @@
-# Plugin Suivi électrique
+# Plugin Electrack
 
 Suivi de la consommation et de la production d'électricité d'une installation Jeedom,
 décomposée par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrée en euros.
@@ -18,7 +18,7 @@ matériel particulier, ni d'activer l'historique Jeedom sur vos commandes.
 
 ### Première configuration : l'assistant
 
-Dans **Plugins → Énergie → Suivi électrique**, cliquez sur **Ajouter un compteur** : un assistant
+Dans **Plugins → Énergie → Electrack**, cliquez sur **Ajouter un compteur** : un assistant
 vous guide en trois étapes :
 
 1. **Votre compteur** : son nom et l'appareil qui mesure toute la maison (en général la téléinfo du
@@ -251,7 +251,7 @@ toutes les 5 minutes.
 
 ## Panel d'analyse
 
-Le panel (menu **Accueil → Suivi électrique**) affiche, pour chaque compteur et pour un jour, une
+Le panel (menu **Accueil → Electrack**) affiche, pour chaque compteur et pour un jour, une
 semaine, un mois ou une année (flèches pour naviguer) :
 
 - le graphique de la consommation, par demi-heure, par jour ou par mois, découpée entre les appareils

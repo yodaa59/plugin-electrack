@@ -1,6 +1,6 @@
 {
 	"id": "electrack",
-	"name": "Suivi électrique",
+	"name": "Electrack",
 	"pluginVersion": "0.1",
 	"description": {
 		"fr_FR": "Suivi de la consommation et de la production d'électricité : décomposition par compteur, pièce, groupe, type d'appareil et catégorie, et chiffrage en euros.",
