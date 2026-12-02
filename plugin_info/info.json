@@ -18,10 +18,11 @@
 	"hasOwnDeamon": false,
 	"maxDependancyInstallTime": 0,
 	"display": "panel",
-	"changelog": "",
-	"documentation": "",
-	"changelog_beta": "",
-	"documentation_beta": "",
+	"changelog": "https://github.com/yodaa59/plugin-electrack/blob/stable/docs/#language#/changelog.md",
+	"documentation": "https://github.com/yodaa59/plugin-electrack/blob/stable/docs/#language#/index.md",
+	"changelog_beta": "https://github.com/yodaa59/plugin-electrack/blob/beta/docs/#language#/changelog.md",
+	"documentation_beta": "https://github.com/yodaa59/plugin-electrack/blob/beta/docs/#language#/index.md",
+	"issue": "https://github.com/yodaa59/plugin-electrack/issues",
 	"language": [
 		"fr_FR",
 		"en_US"
