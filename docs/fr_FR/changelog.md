@@ -2,6 +2,7 @@
 
 # Version 0.1 (en développement)
 
+- Page de présentation (README), démarrage rapide et questions fréquentes dans la documentation
 - Comparateur : jours sans mesure signalés ; projection du coût avec la fin de la journée en cours
 - Traduction anglaise des écrans et de la documentation
 - Réglages à vérifier détectés sur les mesures : mesure à l'envers (correction du passé comprise), appareil branché sur un circuit déjà mesuré

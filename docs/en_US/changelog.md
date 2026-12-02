@@ -2,6 +2,7 @@
 
 # Version 0.1 (in development)
 
+- Presentation page (README), quick start and frequently asked questions in the documentation
 - Comparator: days without measurement flagged; cost projection including the rest of the current day
 - English translation of the screens and documentation
 - Settings to check detected from the measurements: reversed measurement (past corrected too), device connected to a circuit already measured

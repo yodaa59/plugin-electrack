@@ -5,6 +5,20 @@ décomposée par compteur, pièce, groupe, type d'appareil et catégorie, et chi
 
 > Le plugin est en cours de développement : cette page décrit les fonctions déjà disponibles.
 
+## Démarrage rapide
+
+1. **Plugins → Gestion des plugins** : activez Electrack.
+2. **Plugins → Énergie → Electrack → Ajouter un compteur** : l'assistant propose l'appareil qui
+   mesure toute la maison (téléinfo du Linky en général), puis vos appareils mesurés.
+3. Choisissez votre contrat et recopiez les prix de votre facture (vous pouvez le faire plus tard).
+4. Au récapitulatif, laissez coché **Importer l'historique Jeedom** : les statistiques et le
+   comparateur sont exploitables tout de suite.
+5. Les premiers chiffres arrivent dans les 10 minutes : onglet **Suivi** du compteur, et menu
+   **Accueil → Electrack** pour le panel d'analyse.
+
+Ensuite, rangez vos appareils par pièce, type ou groupe dans l'onglet **Mes appareils**, et regardez
+si des **réglages à vérifier** y sont signalés.
+
 ## Principe
 
 Le plugin s'appuie sur les appareils que vous avez déjà dans Jeedom : compteur Linky (téléinfo),
@@ -273,3 +287,56 @@ semaine, un mois ou une année (flèches pour naviguer) :
 
 Sur le dashboard, un compteur affiche sa puissance actuelle, son énergie et son coût du jour, et un
 petit graphique de la consommation de la journée par demi-heure.
+
+## Questions fréquentes
+
+**Le « non mesuré » est négatif.**
+Les appareils mesurés dépassent le compteur général : un appareil est sans doute compté deux fois.
+Regardez en haut de **Mes appareils** si un réglage est signalé. Sinon, vérifiez qu'une prise
+branchée sur un circuit déjà mesuré a bien **Branché sur** renseigné (options avancées), et
+qu'aucun total (résumé, virtuel qui additionne d'autres appareils) n'a été ajouté comme appareil.
+
+**Un appareil est marqué « plus de nouvelles ».**
+Il n'a rien envoyé depuis 1 heure (réglable). Le problème vient de l'appareil ou de son plugin
+(prise débranchée, module hors de portée, plugin arrêté), pas d'Electrack. Le temps sans mesure est
+compté comme un trou, sans inventer de consommation.
+
+**Les coûts restent à zéro.**
+Il faut un contrat avec des prix (onglet **Mon contrat**). Si le résumé indique qu'aucun prix ne
+s'applique aujourd'hui, la date de vos prix est dans le futur : corrigez-la. Après un changement de
+prix, les coûts sont recalculés en tâche de fond, en quelques minutes.
+
+**Le total diffère de ma facture.**
+Comparez avec un appareil qui mesure toute la maison (téléinfo du Linky) : sans lui, le plugin ne
+connaît que la somme de vos appareils. Vérifiez ensuite la colonne **Données** de l'onglet Suivi
+(sous 95 %, des mesures manquent), le choix **TTC ou HT** et la CTA. Sur une facture réelle de
+plusieurs mois, l'écart constaté est d'un centime.
+
+**Des jours Tempo sont comptés en bleu.**
+Leur couleur n'est pas connue. Choisissez d'où elle vient dans **Mon contrat** (commande Jeedom ou
+internet) : avec internet, les couleurs passées sont récupérées et les coûts recalculés. Une couleur
+peut aussi être corrigée à la main.
+
+**L'import de l'historique ne démarre pas.**
+Il démarre après la première mesure enregistrée, une dizaine de minutes après la création, puis
+avance de 7 jours toutes les 5 minutes (onglet **Suivi**, colonne **Passé à importer**). Si la
+colonne indique que Jeedom n'a gardé aucune donnée passée, il n'y a rien à importer : l'historique
+de la commande n'était pas activé dans Jeedom.
+
+**Je n'ai pas de Linky ni de pince générale.**
+Le plugin fonctionne : choisissez « Aucun » dans l'assistant, et le compteur additionne vos
+appareils. Il n'y aura simplement pas de « non mesuré », ni de comparaison avec la facture.
+
+**J'ai changé de fournisseur ou de tarif.**
+Si seuls vos prix changent, utilisez **Mes prix ont changé** avec la date d'effet : le passé garde
+ses anciens prix. Changer de type de contrat (par exemple de Base à Tempo) remplace tous les prix
+enregistrés, anciens compris, et recalcule le passé avec le nouveau contrat.
+
+**Quelle place prend le plugin ?**
+Environ 4 Mo par appareil pour 2 ans de détail par demi-heure, plus 7 jours de mesures brutes. Les
+totaux par jour et par mois sont gardés sans limite et pèsent très peu. Les deux durées se règlent
+dans la configuration du plugin.
+
+**Mes données sortent-elles de ma box ?**
+Non. Seule la couleur Tempo par internet, si vous l'activez, interroge le service gratuit
+api-couleur-tempo.fr, qui ne reçoit aucune donnée.

@@ -8,6 +8,20 @@ room, group, device type and category, and costed in euros.
 > Tariffs and taxes (Base, Peak/Off-peak, Tempo, excise, CTA, VAT) follow French electricity
 > contracts.
 
+## Quick start
+
+1. **Plugins → Plugin management**: enable Electrack.
+2. **Plugins → Energy → Electrack → Add a meter**: the wizard suggests the device measuring the whole
+   house (usually the Linky teleinfo), then your measured devices.
+3. Choose your contract and copy the prices from your bill (you can do it later).
+4. In the summary, keep **Import the Jeedom history** ticked: statistics and the comparator can be
+   used right away.
+5. The first figures arrive within 10 minutes: the meter's **Tracking** tab, and the
+   **Home → Electrack** menu for the analysis panel.
+
+Then, arrange your devices by room, type or group in the **My devices** tab, and check whether
+**settings to check** are flagged there.
+
 ## Principle
 
 The plugin relies on the devices you already have in Jeedom: Linky meter (teleinfo), smart plugs,
@@ -268,3 +282,55 @@ or a year (arrows to navigate):
 
 On the dashboard, a meter shows its current power, its energy and cost of the day, and a small chart
 of the day's consumption per half-hour.
+
+## Frequently asked questions
+
+**The « not measured » is negative.**
+The measured devices exceed the main meter: a device is probably counted twice. Look at the top of
+**My devices** for a flagged setting. Otherwise, check that a plug on a circuit already measured has
+**Connected to** set (advanced options), and that no total (summary, virtual device adding up other
+devices) was added as a device.
+
+**A device is flagged « no longer reporting ».**
+It has sent nothing for 1 hour (adjustable). The problem comes from the device or its plugin (plug
+unplugged, module out of range, plugin stopped), not from Electrack. The time without measurement is
+counted as a gap, without inventing a consumption.
+
+**Costs stay at zero.**
+A contract with prices is needed (**My contract** tab). If the summary says that no price applies
+today, the date of your prices is in the future: correct it. After a price change, costs are
+recalculated in the background, within a few minutes.
+
+**The total differs from my bill.**
+Compare with a device measuring the whole house (Linky teleinfo): without it, the plugin only knows
+the sum of your devices. Then check the **Data** column of the Tracking tab (below 95 %, measurements
+are missing), the **taxes included or excluding taxes** choice and the CTA. On a real bill covering
+several months, the difference found is one cent.
+
+**Tempo days are counted as blue.**
+Their color is unknown. Choose where it comes from in **My contract** (Jeedom command or the
+internet): with the internet, past colors are fetched and costs recalculated. A color can also be
+corrected by hand.
+
+**The history import does not start.**
+It starts after the first recorded measurement, about ten minutes after creation, then advances by
+7 days every 5 minutes (**Tracking** tab, **Past to import** column). If the column says that Jeedom
+kept no past data, there is nothing to import: the command's history was not enabled in Jeedom.
+
+**I have no Linky nor main clamp.**
+The plugin works: choose « None » in the wizard, and the meter adds up your devices. There will
+simply be no « not measured », nor comparison with the bill.
+
+**I changed supplier or tariff.**
+If only your prices change, use **My prices changed** with the effective date: the past keeps its
+old prices. Changing the contract type (for example from Base to Tempo) replaces all recorded prices,
+old ones included, and recalculates the past with the new contract.
+
+**How much space does the plugin take?**
+About 4 MB per device for 2 years of half-hour detail, plus 7 days of raw measurements. Daily and
+monthly totals are kept without limit and weigh very little. Both durations are set in the plugin
+configuration.
+
+**Does my data leave my box?**
+No. Only the Tempo color from the internet, if you enable it, queries the free service
+api-couleur-tempo.fr, which receives no data.
