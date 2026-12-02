@@ -90,6 +90,7 @@ Dans la configuration du plugin :
 
 - **Afficher les options avancées** : voir ci-dessus.
 - **Conservation des mesures brutes** : 7 jours par défaut.
+- **Conservation du détail par demi-heure** : 24 mois par défaut (recalcul des coûts et comparateur).
 - **Puissance maximale possible** : 36 000 W par défaut.
 - **Source muette après** : 1 heure par défaut.
 
@@ -154,7 +155,9 @@ votre contrat actuel, revente comprise, et classe les offres de la moins chère 
 
 Tant que les données couvrent moins d'un an, les montants annuels sont extrapolés : le résultat
 l'indique. Pour Tempo, la part de la consommation tombée des jours dont la couleur n'est pas connue
-est signalée (ces jours sont comptés en bleu).
+est signalée (ces jours sont comptés en bleu). Les jours sans aucune mesure (panne, appareil muet)
+sont aussi signalés : leur consommation manque, les montants sont un peu bas, mais les écarts entre
+offres restent valables.
 
 ## Suivi
 
@@ -259,7 +262,8 @@ semaine, un mois ou une année (flèches pour naviguer) :
     période en cours) ;
   - **consommation de fond** : ce que la maison consomme en permanence, même la nuit ;
   - **pic de puissance**, comparé à la puissance souscrite ;
-  - **projection** du coût à la fin du mois et de l'année ;
+  - **projection** du coût à la fin du mois et de l'année : coût à date, plus le coût moyen par jour
+    des 14 derniers jours pour le reste de la période ;
   - **appareils inhabituels** : ceux qui consomment nettement plus que d'habitude ces 7 derniers jours ;
   - **chauffage corrigé de la météo** : la consommation des appareils de type Chauffage par
     degré-jour, pour comparer deux hivers. Il faut choisir une commande de température extérieure

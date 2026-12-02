@@ -2,6 +2,8 @@
 
 # Version 0.1 (en développement)
 
+- Comparateur : jours sans mesure signalés ; projection du coût avec la fin de la journée en cours
+- Traduction anglaise des écrans et de la documentation
 - Réglages à vérifier détectés sur les mesures : mesure à l'envers (correction du passé comprise), appareil branché sur un circuit déjà mesuré
 - Groupes créés depuis l'accueil : plusieurs appareils de tous les compteurs additionnés dans un équipement
 - Mon contrat : sous-onglets Mes prix et Comparatif ; prix les plus récents en premier
