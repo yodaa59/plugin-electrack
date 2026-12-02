@@ -164,8 +164,14 @@ function electrackWizardMainCmds() {
 function electrackLiveText(_cmd) {
   if (!_cmd || _cmd.value === null || _cmd.value === undefined || _cmd.value === '') return ''
   let value = Number(_cmd.value)
+  let unit = _cmd.unit || ''
+  // Un index en Wh se lit mieux en kWh, comme sur le compteur.
+  if (!isNaN(value) && unit == 'Wh' && Math.abs(value) >= 10000) {
+    value = value / 1000
+    unit = 'kWh'
+  }
   let text = isNaN(value) ? String(_cmd.value) : value.toLocaleString(undefined, { maximumFractionDigits: (Math.abs(value) >= 100 ? 0 : 2) })
-  return text + ' ' + (_cmd.unit || '')
+  return text + ' ' + unit
 }
 
 /* Valeurs actuelles des mesures choisies dans une ligne (ou un bloc) d'appareil. */

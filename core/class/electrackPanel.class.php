@@ -25,6 +25,9 @@ class electrackPanel {
 
 	const TOP = 5;
 	const DJU_BASE = 18;
+	// En dessous (mois d'été), le ratio kWh / degré-jour n'a pas de sens : quelques degrés-jours,
+	// et une consommation qui ne vient pas du froid.
+	const DJU_MIN = 30;
 
 	/*     * ***********************Périodes*************************** */
 
@@ -356,8 +359,8 @@ class electrackPanel {
 				'ratio' => ($kva > 0) ? round($peak['peak'] / ($kva * 1000) * 100) : null);
 		}
 
-		// Projection du coût (mois et année en cours)
-		if (electrackContract::byEqLogicId($_eqLogic->getId()) !== null) {
+		// Projection du coût (mois et année en cours) : seulement quand la période affichée est en cours.
+		if (electrackContract::byEqLogicId($_eqLogic->getId()) !== null && $_period['start'] <= time() && time() < $_period['end']) {
 			$recent = electrackEnergy::tree($_eqLogic, date('Y-m-d', strtotime('-14 days')), date('Y-m-d'));
 			$recentCost = self::treeCost($recent);
 			if ($recentCost !== null) {
@@ -473,11 +476,15 @@ class electrackPanel {
 		if (!is_array($heatingRoot)) {
 			return null;
 		}
-		// Le type Chauffage et tous ses sous-types (fournis ou créés)
+		// Le type Chauffage et tous ses sous-types (fournis ou créés), sauf le chauffe-eau : il chauffe
+		// toute l'année, sa consommation ne dépend pas du froid.
 		$types = array((int) $heatingRoot['id']);
-		$all = DB::Prepare('SELECT id, parent_id FROM electrack_type', array(), DB::FETCH_TYPE_ALL);
+		$all = DB::Prepare('SELECT id, parent_id, builtin FROM electrack_type', array(), DB::FETCH_TYPE_ALL);
 		for ($pass = 0; $pass < 5; $pass++) {
 			foreach ($all as $row) {
+				if ($row['builtin'] == 'waterheater') {
+					continue;
+				}
 				if ($row['parent_id'] !== null && in_array((int) $row['parent_id'], $types) && !in_array((int) $row['id'], $types)) {
 					$types[] = (int) $row['id'];
 				}
@@ -529,7 +536,7 @@ class electrackPanel {
 				'month' => $month,
 				'energy' => isset($energy[$month]) ? round($energy[$month] / 1000, 1) : null,
 				'dju' => isset($dju[$month]) ? round($dju[$month]) : null,
-				'kwhPerDju' => (isset($energy[$month]) && ($dju[$month] ?? 0) >= 10) ? round($energy[$month] / 1000 / $dju[$month], 2) : null,
+				'kwhPerDju' => (isset($energy[$month]) && ($dju[$month] ?? 0) >= self::DJU_MIN) ? round($energy[$month] / 1000 / $dju[$month], 2) : null,
 			);
 		}
 		return array('base' => self::DJU_BASE, 'months' => $months);

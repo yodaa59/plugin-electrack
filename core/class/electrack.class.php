@@ -908,7 +908,9 @@ class electrack extends eqLogic {
 		$replace['#cost_display#'] = ($replace['#cost_day_id#'] == '') ? 'hidden' : '';
 		$replace['#selfsufficiency_display#'] = ($replace['#selfsufficiency_day_id#'] == '') ? 'hidden' : '';
 		$replace['#sparkline#'] = ($_version == 'dashboard') ? electrackPanel::sparkline($this) : '';
-		return $this->postToHtml($_version, template_replace($replace, getTemplate('core', $version, 'eqLogic', __CLASS__)));
+		// getTemplate ne traduit pas les textes entre doubles accolades du modèle.
+		$template = translate::exec(getTemplate('core', $version, 'eqLogic', __CLASS__), 'plugins/electrack/core/template/' . $version . '/eqLogic.html');
+		return $this->postToHtml($_version, template_replace($replace, $template));
 	}
 
 	/* Équipement de suivi d'un niveau (pièce, groupe, type, catégorie) plutôt qu'un compteur. */

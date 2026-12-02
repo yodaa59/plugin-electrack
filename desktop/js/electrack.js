@@ -354,9 +354,10 @@ function electrackAddSourceRow(_source) {
   values.energy_cmd_id = _source.energy_cmd || _source.energy_cmd_id || ''
   values.power_cmd_id = _source.power_cmd || _source.power_cmd_id || ''
   values.parent_id = _source.parent_id || ''
-  editor.setJeeValues(values, '.sourceAttr')
+  // Avant setJeeValues : ses événements « change » redessinent déjà le résumé.
   electrack.sourceData = electrack.sourceData || {}
   electrack.sourceData[key] = _source
+  editor.setJeeValues(values, '.sourceAttr')
   electrackRenderSummary(key)
   if (!_source.id) {
     jeeFrontEnd.modifyWithoutSave = true
@@ -617,8 +618,8 @@ function electrackLoadEnergy() {
     let ind = tree.indicators
     if (ind) {
       balance += '<div style="margin-top:8px;">'
-      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma production consommée sur place}}">{{Autoconsommation}} : ' + (ind.autoconsumption === null ? '-' : ind.autoconsumption + ' %') + '</span>'
-      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma consommation que je produis moi-même}}">{{Autoproduction}} : ' + (ind.selfsufficiency === null ? '-' : ind.selfsufficiency + ' %') + '</span>'
+      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma production consommée sur place}}">{{Autoconsommation}} : ' + (ind.autoconsumption === null ? '-' : Number(ind.autoconsumption).toLocaleString() + ' %') + '</span>'
+      balance += '<span class="label label-success" style="font-size:1em;margin-right:8px;" title="{{Part de ma consommation que je produis moi-même}}">{{Autoproduction}} : ' + (ind.selfsufficiency === null ? '-' : Number(ind.selfsufficiency).toLocaleString() + ' %') + '</span>'
       balance += '</div>'
     }
     if (tree.cost && tree.cost.total !== null) {
@@ -962,6 +963,13 @@ function electrackToday() {
   return today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
 }
 
+/* Nombre saisi (virgule ou point) affiché à la française ; '?' s'il manque. */
+function electrackNum(_value) {
+  if (_value === null || _value === undefined || String(_value).trim() === '') return '?'
+  let n = Number(String(_value).replace(',', '.'))
+  return isNaN(n) ? String(_value) : n.toLocaleString(undefined, { maximumFractionDigits: 5 })
+}
+
 /* Versions de la plus récente à la plus ancienne (sans date : en tête), résumées sur une ligne ; repère celle en vigueur. */
 function electrackSortTariffs() {
   let container = document.getElementById('div_electrackTariffs')
@@ -973,7 +981,7 @@ function electrackSortTariffs() {
   let current = null
   cards.forEach(function(card) {
     let date = card.querySelector('.electrackTariffDate').value
-    if (date != '' && date <= today) current = card
+    if (current === null && date != '' && date <= today) current = card // la plus récente déjà en vigueur
   })
   cards.forEach(function(card) {
     let date = card.querySelector('.electrackTariffDate').value
@@ -989,8 +997,8 @@ function electrackSortTariffs() {
 function electrackTariffSummary(_card) {
   let t = electrackReadTariff(_card)
   let kind = _card.getAttribute('data-kind')
-  let price = (kind == 'tempo') ? '{{prix Tempo}}' : ((t.default_price || '?') + ' €/kWh' + (t.periods.length > 0 ? ' (' + t.periods.map(p => p.name + ' ' + (p.price || '?')).join(', ') + ')' : ''))
-  return '<strong>{{Depuis le}} ' + (t.start_date ? electrackWizardDate(t.start_date) : '?') + '</strong> · {{abonnement}} ' + (t.subscription || '?') + ' €/{{mois}} · ' + price
+  let price = (kind == 'tempo') ? '{{prix Tempo}}' : (electrackNum(t.default_price) + ' €/kWh' + (t.periods.length > 0 ? ' (' + t.periods.map(p => p.name + ' ' + electrackNum(p.price)).join(', ') + ')' : ''))
+  return '<strong>{{Depuis le}} ' + (t.start_date ? electrackWizardDate(t.start_date) : '?') + '</strong> · {{abonnement}} ' + electrackNum(t.subscription) + ' €/{{mois}} · ' + price
 }
 
 // Résumé et tri à la sortie d'un champ : pendant la frappe de l'année, la date est déjà « valide ».
@@ -1198,7 +1206,9 @@ function electrackRenderTempoDays(_days) {
     html += '<p>{{Aucune couleur enregistrée pour l\'instant.}}</p>'
   } else {
     _days.forEach(function(day) {
-      html += '<span class="label" style="background-color:' + (colors[day.color] || '#777') + ';margin:2px;display:inline-block;" title="' + electrack.escape(day.origin || '') + '">' + electrack.escape(day.day.substr(5)) + '</span>'
+      // Jour blanc : fond clair et texte foncé, lisible dans les deux thèmes.
+      let style = (day.color == 'BLANC') ? 'background-color:#f2f2f2;color:#333;' : 'background-color:' + (colors[day.color] || '#777') + ';'
+      html += '<span class="label" style="' + style + 'margin:2px;display:inline-block;" title="' + electrack.escape(day.origin || '') + '">' + electrack.escape(day.day.substr(5)) + '</span>'
     })
   }
   let div = document.getElementById('div_electrackTempoDays')

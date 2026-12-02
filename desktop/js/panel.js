@@ -117,7 +117,7 @@ function electrackPanelTiles(_data) {
       '{{Coût à date + coût moyen par jour des 14 derniers jours × jours restants.}}')
   }
   if (ind.baseload) {
-    html += electrackTile('{{Consommation de fond}}', ind.baseload.power + ' W', '{{soit environ}} ' + ind.baseload.yearlyKwh + ' kWh/{{an}}',
+    html += electrackTile('{{Consommation de fond}}', ind.baseload.power.toLocaleString() + ' W', '{{soit environ}} ' + ind.baseload.yearlyKwh.toLocaleString() + ' kWh/{{an}}',
       '{{Ce que le site consomme en permanence, même la nuit : moyenne, sur les jours de la période, de la plus faible puissance sur 30 minutes.}}')
   }
   if (ind.peak) {
@@ -129,8 +129,8 @@ function electrackPanelTiles(_data) {
     html += electrackTile('{{Pic de puissance}}', Math.round(ind.peak.power).toLocaleString() + ' W', detail, '{{Puissance maximale soutirée au réseau, comparée à la puissance souscrite du contrat.}}')
   }
   if (tree.indicators) {
-    html += electrackTile('{{Autoproduction}}', (tree.indicators.selfsufficiency === null ? '-' : tree.indicators.selfsufficiency + ' %'),
-      '{{Autoconsommation}} : ' + (tree.indicators.autoconsumption === null ? '-' : tree.indicators.autoconsumption + ' %'),
+    html += electrackTile('{{Autoproduction}}', (tree.indicators.selfsufficiency === null ? '-' : Number(tree.indicators.selfsufficiency).toLocaleString() + ' %'),
+      '{{Autoconsommation}} : ' + (tree.indicators.autoconsumption === null ? '-' : Number(tree.indicators.autoconsumption).toLocaleString() + ' %'),
       '{{Autoproduction : part de ma consommation que je produis. Autoconsommation : part de ma production consommée sur place.}}')
   }
   if (ind.anomalies && ind.anomalies.length > 0) {
@@ -196,7 +196,7 @@ function electrackPanelProduction(_data) {
   if (!ind) return
   let html = '<div class="row">'
   html += electrackTile('{{Produit}}', electrackP.kwh(ind.production), '')
-  html += electrackTile('{{Consommé sur place}}', electrackP.kwh(ind.selfConsumed), (ind.autoconsumption === null ? '' : ind.autoconsumption + ' % {{de la production}}'))
+  html += electrackTile('{{Consommé sur place}}', electrackP.kwh(ind.selfConsumed), (ind.autoconsumption === null ? '' : Number(ind.autoconsumption).toLocaleString() + ' % {{de la production}}'))
   html += electrackTile('{{Renvoyé au réseau}}', electrackP.kwh(ind.export), (_data.tree.cost && _data.tree.cost.resale ? electrackP.euro(_data.tree.cost.resale) + ' {{de revente}}' : ''))
   let balance = _data.tree.balance
   if (balance.battery_charge !== null || balance.battery_discharge !== null) {
